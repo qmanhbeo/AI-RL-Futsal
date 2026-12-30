@@ -17,7 +17,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 W, H, FPS = 1920, 1080, 30
-INK, PAPER = (24, 20, 34), (250, 246, 236)
+INK, PAPER, YELLOW = (24, 20, 34), (250, 246, 236), (255, 214, 92)
 # name, kit, dark kit, three players with their head style
 TEAMS = {
     "ember": ("EMBER", (244, 84, 60), (150, 34, 30), (("CINDER", "cap"), ("BLAZE", "mohawk"), ("SOOT", "band"))),
@@ -78,7 +78,8 @@ class Camera:
 
     def update(self) -> None:
         eye = np.array([self.x * 0.9, -21.0, 16.5])
-        target = np.array([self.x, self.y * 0.4 - 0.6, 0.0])
+        # Closer shots must track the ball's depth more tightly to keep it in frame.
+        target = np.array([self.x, self.y * (0.4 + 0.9 * max(0.0, self.zoom - 1.0)) - 0.6, 0.0])
         forward = target - eye
         forward /= np.linalg.norm(forward)
         right = np.cross(forward, [0, 0, 1.0])
@@ -237,7 +238,8 @@ def timeline(header: dict, frames: list[dict], start: float, end: float, speed: 
                          "ball_position": pa["ball_position"] + pa["ball_velocity"] * u * dt}
             else:
                 state = {k: pa[k] * (1 - u) + pb[k] * u for k in keys}
-            out.append({**state, "time": a["time"] + u * dt, "score": a["score"], "kicker": a["kicker"] if i == 0 else -1})
+            out.append({**state, "time": a["time"] + u * dt, "score": a["score"], "kicker": a["kicker"] if i == 0 else -1,
+                        "actions": b.get("actions")})
         if goal:
             scorer = 0 if b["score"][0] > a["score"][0] else 1
             limit = header["config"]["pitch_length"] / 2 + 0.85
@@ -250,15 +252,19 @@ def timeline(header: dict, frames: list[dict], start: float, end: float, speed: 
                 ball[2] = max(0.11, pa["ball_position"][2] + pa["ball_velocity"][2] * t - 4.905 * t * t)
                 out.append({**pa, "player_positions": pa["player_positions"] + pa["player_velocities"] * slide,
                             "ball_position": ball, "ball_velocity": np.zeros(3), "time": b["time"], "score": b["score"],
-                            "kicker": -1, "goal": scorer, "goal_age": i / FPS})
+                            "kicker": -1, "goal": scorer, "goal_age": i / FPS, "actions": None})
     return out
 
 
 class MatchRenderer:
-    def __init__(self, header: dict, teams: tuple[str, str], caption: str = "", tag: str = "", note: str = ""):
+    def __init__(self, header: dict, teams: tuple[str, str], caption: str = "", tag: str = "", note: str = "",
+                 commentary: list[tuple[float, str]] | None = None, zoom: float | None = None):
         self.arena = Arena(header["config"])
         self.teams = [TEAMS[t] for t in teams]
         self.caption, self.tag, self.note = caption, tag, note
+        self.commentary, self.zoom = commentary, zoom
+        self.named = [None, None]  # the one player labelled in each team
+        self.owner = None
         self.cam = Camera()
         self.facing = np.array([[1.0, 0]] * 3 + [[-1.0, 0]] * 3)
         self.stride = np.zeros(6)
@@ -274,8 +280,19 @@ class MatchRenderer:
         if jumped:
             self.trail.clear(), self.puffs.clear()
         frame = np.empty((H, W, 3), np.uint8)
-        zoom = 1.18 if "goal" in s else 1.0
-        self.cam.follow(np.clip(ball[0], -10, 10) * 0.5, np.clip(ball[1], -6, 6), zoom, 1.0 if self.previous is None or jumped else 0.06)
+        reach = np.linalg.norm(pos - ball[:2], axis=1)
+        crowd = np.sort(reach)[2]  # pull back when the ball leaves the players
+        zoom = self.zoom or float(np.interp(crowd, (4, 13), (1.4, 1.0)))
+        for team in (0, 1):
+            nearest = 3 * team + int(np.argmin(reach[3 * team:3 * team + 3]))
+            if self.named[team] is None or reach[nearest] < reach[self.named[team]] - 0.6:
+                self.named[team] = nearest
+        if s["kicker"] >= 0:
+            self.owner = s["kicker"]
+        if self.commentary:
+            said = [line for line in self.commentary if line[0] <= s["time"] + 1e-6]
+            self.caption = said[-1][1] if said and ("goal" in s or s["time"] - said[-1][0] < 3.2) else ""
+        self.cam.follow(np.clip(ball[0], -10, 10) * (0.5 + 0.8 * max(0.0, self.cam.zoom - 1.0)), np.clip(ball[1], -6, 6), zoom, 1.0 if self.previous is None or jumped else 0.06)
         cam = self.cam
         self.arena.draw_floor(frame, cam)
         self.arena.draw_back(frame, cam, [t[2] for t in self.teams])
@@ -300,6 +317,8 @@ class MatchRenderer:
         self.trail = self.trail[-14:]
         for i in range(6):
             q = cam.project([(*pos[i], 0.0)])[0]
+            if i == self.owner:
+                disc(frame, q[0], q[1], 0.66 * q[2], YELLOW, 0.9, 0.62)
             disc(frame, q[0] + 0.1 * q[2], q[1], 0.46 * q[2], (16, 52, 60), 0.5, 0.62)
             side = np.array([-self.facing[i][1], self.facing[i][0]])
             a = pos[i] + self.facing[i] * 0.55
@@ -369,7 +388,8 @@ class MatchRenderer:
             for eye in (-0.36, 0.36):
                 disc(frame, x + r * (eye + 0.4 * f[0]), y + r * 0.18, max(1.5, r * 0.13), INK)
         top = y - r * 2.2
-        label(frame, name, x, top - 13, 24, PAPER, stroke=3)
+        if i in self.named:
+            label(frame, name, x, top - 15, 30, PAPER, stroke=3)
         w = 30
         panel(frame, max(0, x - w - 2), max(0, top), max(0, min(W, x + w + 2)), max(0, top + 9), INK)
         colour = (110, 224, 130) if stamina > 0.6 else (250, 200, 60) if stamina > 0.3 else (244, 84, 60)
@@ -403,6 +423,130 @@ class MatchRenderer:
             panel(frame, cx - 400 * grow, 116, cx + 400 * grow, 236, team[1])
             if grow == 1:
                 label(frame, f"{team[0]} GOAL", cx, 176, 92, INK if team[0] == "VOLT" else PAPER)
+
+
+def names_of(teams: tuple[str, str]) -> list[str]:
+    return [person[0] for team in teams for person in TEAMS[team][3]]
+
+
+def commentate(header: dict, frames: list[dict], teams: tuple[str, str]) -> list[tuple[float, str]]:
+    """Caption a match from its recorded kicks and goals; nothing here is written by hand."""
+    names, clubs = names_of(teams), [TEAMS[t][0].title() for t in teams]
+    half, mouth = header["config"]["pitch_length"] / 2, header["config"]["goal_width"] / 2
+    total = header["config"]["match_seconds"]
+    lines = [(0.0, f"Kick-off! {clubs[0]} attack right, {clubs[1]} attack left")]
+    busy = 2.5  # do not replace a line before viewers can read it
+    last, restart, direct = -1, False, False
+    calls = {total - 60: "One minute left", total - 30: "Thirty seconds left", total - 10: "Ten seconds left"}
+    for before, now in zip(frames, frames[1:]):
+        t = now["time"]
+        if now["score"] != before["score"]:
+            team = 0 if now["score"][0] > before["score"][0] else 1
+            a, b = now["score"]
+            state = f"{a}-{b}, all square" if a == b else f"{clubs[a < b]} lead {max(a, b)}-{min(a, b)}"
+            who = names[last].title() if last >= 0 else clubs[team]
+            text = f"{who} scores in his own net! {state}" if last >= 0 and last // 3 != team else (
+                f"Straight from kickoff! {state}" if direct else f"{who} scores! {state}")
+            lines.append((before["time"], text))
+            busy, restart, direct, last = t + 1.2, True, False, -1
+            continue
+        if now["kicker"] >= 0:
+            who = now["kicker"]
+            side = 1 if who < 3 else -1
+            (x, y, _), (vx, vy, vz) = now["ball_position"], now["ball_velocity"]
+            distance = float(np.hypot(half - side * x, y))
+            on_target = side * vx > 1 and abs(y + vy * (half - side * x) / (side * vx)) < mouth
+            direct = restart
+            if on_target and distance > 6 and (t >= busy or restart):
+                verb = "chips" if vz > 2 else "shoots"
+                text = f"{names[who].title()} {verb} from kickoff" if restart else f"{names[who].title()} {verb} from {distance:.0f} metres"
+                lines.append((t, text))
+                busy = t + 1.6
+            elif last >= 0 and last // 3 != who // 3 and t >= busy:
+                lines.append((t, f"{names[who].title()} wins it for {clubs[who // 3]}"))
+                busy = t + 1.6
+            restart, last = False, who
+        for at, text in list(calls.items()):
+            if t >= at and t >= busy:
+                lines.append((t, text))
+                busy = t + 1.6
+                del calls[at]
+    a, b = frames[-1]["score"]
+    lines.append((total - 0.05, f"Full time! {clubs[0]} {a}, {clubs[1]} {b}"))
+    return lines
+
+
+def draw_controls(frame: np.ndarray, action: list[float], name: str) -> None:
+    """Show one player's seven recorded control values."""
+    x0, y0 = 60, 170
+    panel(frame, x0, y0, x0 + 430, y0 + 700, INK, 0.9)
+    label(frame, f"{name}'S CONTROLS", x0 + 215, y0 + 42, 44, YELLOW)
+    for k, title in enumerate(("RUN", "AIM")):
+        cx, cy, r = x0 + 115 + 200 * k, y0 + 200, 78
+        disc(frame, cx, cy, r, (62, 54, 84))
+        dx, dy = action[2 * k], action[2 * k + 1]
+        dx, dy = np.array([dx, dy]) / max(1.0, float(np.hypot(dx, dy)))
+        limb(frame, (cx, cy), (cx + dx * r, cy - dy * r), 12, YELLOW)
+        disc(frame, cx + dx * r, cy - dy * r, 17, PAPER)
+        label(frame, title, cx, cy + 112, 38, PAPER)
+    values = (("KICK POWER", (action[4] + 1) / 2, 0.0), ("LIFT", max(0.0, action[5]), 0.0), ("SPIN", (action[6] + 1) / 2, 0.5))
+    for k, (title, value, base) in enumerate(values):
+        y = y0 + 380 + 108 * k
+        label(frame, title, x0 + 35, y, 38, PAPER, "lm")
+        panel(frame, x0 + 35, y + 30, x0 + 395, y + 56, (62, 54, 84))
+        lo, hi = sorted((base, value))
+        panel(frame, x0 + 35 + 360 * lo, y + 30, x0 + 35 + 360 * hi, y + 56, YELLOW)
+        if title == "KICK POWER":  # below this the player does not kick
+            panel(frame, x0 + 33 + 360 * 0.55, y + 24, x0 + 37 + 360 * 0.55, y + 62, PAPER)
+
+
+def draw_senses(frame: np.ndarray, painter: "MatchRenderer", s: dict, me: int, age: float) -> None:
+    """Overlay the groups of numbers one player receives, one group at a time."""
+    pos, ball = s["player_positions"], s["ball_position"]
+    half = painter.arena.length / 2
+    mates = [i for i in range(6) if i // 3 == me // 3 and i != me]
+    rivals = [i for i in range(6) if i // 3 != me // 3]
+    groups = [("Itself: position, speed and stamina", [], PAPER),
+              ("The ball: where, how fast, how high, how much spin", [ball], (255, 255, 255)),
+              ("Team-mates: where, how fast, how tired", [(*pos[i], 0.8) for i in mates], painter.teams[me // 3][1]),
+              ("Rivals: where and how fast", [(*pos[i], 0.8) for i in rivals], painter.teams[1 - me // 3][1]),
+              ("Both goals, the score and the clock", [(-half, 0, 0.8), (half, 0, 0.8)], YELLOW)]
+    step = min(len(groups) - 1, int(age / 2.0))
+    origin = painter.cam.project([(*pos[me], 0.9)])[0]
+    pulse = 1 + 0.08 * np.sin(age * 6)
+    for k in range(step + 1):
+        _, targets, colour = groups[k]
+        for target in targets:
+            q = painter.cam.project([target])[0]
+            grow = min(1.0, (age - 2.0 * k) / 0.4)
+            end = origin[:2] + (q[:2] - origin[:2]) * grow
+            limb(frame, origin, end, 9 if k == step else 4, INK)
+            limb(frame, origin, end, 6 if k == step else 2, colour)
+            if grow == 1:
+                cv2.circle(frame, (int(q[0]), int(q[1])), int(34 * pulse), colour, 5, cv2.LINE_AA)
+    cv2.circle(frame, (int(origin[0]), int(origin[1])), int(58 * pulse), PAPER, 7, cv2.LINE_AA)
+    sprite = text_sprite(groups[step][0], 60, INK)
+    panel(frame, W / 2 - sprite.shape[1] / 2 - 36, 952, W / 2 + sprite.shape[1] / 2 + 36, 1048, groups[step][2] if step else PAPER)
+    paste(frame, sprite, W / 2, 1000)
+
+
+def reward_card(age: float) -> np.ndarray:
+    frame = np.full((H, W, 3), (36, 30, 52), np.uint8)
+    panel(frame, 0, 0, W, 18, YELLOW)
+    label(frame, "WHAT THEY'RE REWARDED FOR", W / 2, 150, 96, PAPER)
+    for k, (title, value, colour) in enumerate((("WIN", "+1", (60, 184, 112)), ("DRAW", "0", (110, 100, 140)), ("LOSE", "-1", (244, 84, 60)))):
+        if age > 0.5 + 0.45 * k:
+            x = W / 2 + (k - 1) * 440
+            panel(frame, x - 190, 270, x + 190, 570, colour)
+            label(frame, title, x, 345, 76, PAPER)
+            label(frame, value, x, 475, 150, PAPER)
+    if age > 2.6:
+        label(frame, "That's all, paid once when the match ends.", W / 2, 670, 66, YELLOW)
+    if age > 4.4:
+        label(frame, "Nothing for scoring. Nothing for passing. Nothing for touching the ball.", W / 2, 775, 62, PAPER)
+    if age > 6.4:
+        label(frame, "Early practice games were sudden death: the first goal wins.", W / 2, 880, 46, (190, 182, 214))
+    return frame
 
 
 def title_card(lines: list[tuple[str, int, tuple]], accent: tuple, age: float, background: np.ndarray | None = None) -> np.ndarray:

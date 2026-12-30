@@ -36,6 +36,8 @@ untrained opponents is 398 wins, no draws and 2 losses. Gains after 39 minutes a
 - **Finishing.** Matches starting with a near-goal chance ended in a goal 7-11% of the time untrained, and 55% at episode 280.
 - **Different shapes.** Over 60 matches, two of Tide's players averaged 1.9 m apart and two of Ember's 5.6 m. Ember also ran slower and finished with about a third of its stamina; Tide finished with none.
 
+- **A kickoff exploit.** In the 1,200 league matches below, Tide's player 3 scored 500 goals with the first kick after a restart: 29% of Tide's goals, usually lofted (median peak 2.0 m). The other teams' shares were 11%, 2% and 1%. In 300-match samples at episodes 200 and 440, Tide's share was 5% and 9%, so most of it appeared after 39 minutes. Why only Tide found it is untested.
+
 ## What they did not learn
 
 - **Goalkeeping.** The deepest player averages 7.5-12 m from their own goal, so shots from 25-30 m go in.
@@ -70,4 +72,6 @@ episodes and get different teams. To redraw the video from the recorded replays:
     git worktree add ../exp01-data origin/futsal-exp01-data
     python experiments/exp01_video.py --data ../exp01-data --out runs/video/futsal.mp4
 
-Clips were chosen for entertainment. The tables above were not.
+Clips were chosen for entertainment. The full match in the video, Tide 7-6 Volt
+(`league/tide_volt_40078.jsonl`), was picked as the most dramatic of the 1,200
+league matches. The tables above were not selected.

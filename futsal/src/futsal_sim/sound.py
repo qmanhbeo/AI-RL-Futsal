@@ -41,7 +41,7 @@ def pulse(seconds: float, bpm: float = 112.0) -> np.ndarray:
     out = np.zeros(int(seconds * RATE) + RATE)
     beat = 60 / bpm
     notes = [55.0, 55.0, 65.41, 49.0]
-    for i in range(int(seconds / beat * 2)):
+    for i in range(int(seconds / beat * 2) + 1):
         at = int(i * beat / 2 * RATE)
         t = np.arange(int(beat / 2 * RATE)) / RATE
         f = notes[(i // 16) % 4] * (2 if i % 8 in (3, 6) else 1)
@@ -54,12 +54,15 @@ def pulse(seconds: float, bpm: float = 112.0) -> np.ndarray:
     return out[:int(seconds * RATE)]
 
 
-def mix(seconds: float, events: list[tuple[float, str, float]], path: str | Path) -> None:
-    """Write a WAV. Events are (time, 'kick' | 'goal' | 'whistle', strength)."""
+def mix(seconds: float, events: list[tuple[float, str, float]], path: str | Path,
+        music: list[tuple[float, float, float, float]] | None = None) -> None:
+    """Write a WAV. Events are (time, 'kick' | 'goal' | 'whistle', strength); music is (start, end, bpm, level)."""
     track = np.zeros(int(seconds * RATE) + 4 * RATE)
     crowd = _noise(8.0, 250, 900, 3)
     track[:int(seconds * RATE)] += 0.045 * np.resize(np.concatenate([crowd, crowd[::-1]]), int(seconds * RATE))
-    track[:int(seconds * RATE)] += pulse(seconds)
+    for start, end, bpm, level in music or [(0.0, seconds, 112.0, 1.0)]:
+        loop = pulse(end - start, bpm) * level
+        track[int(start * RATE):int(start * RATE) + len(loop)] += loop
     for at, kind, strength in events:
         sound = {"kick": lambda: kick(strength), "goal": cheer, "whistle": whistle}[kind]()
         start = int(at * RATE)

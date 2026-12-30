@@ -17,17 +17,19 @@ def play_matches(
     seeds: Sequence[int],
     config: GameConfig,
     deterministic: bool = False,
-    record: bool = False,
+    record: bool | Sequence[int] = False,
 ) -> tuple[BatchFutsalEnv, dict, list[list[dict]]]:
     """Play one match per seed between frozen policies.
 
     Players sample from their policy, as in training, unless deterministic.
     The sampling is seeded too, so identical arguments replay identical matches.
+    record may name seeds, to keep replays of only those matches from a batch.
     """
     torch.manual_seed(int(seeds[0]))
     env = BatchFutsalEnv(len(seeds), config)
     env.reset(seeds)
-    frames: list[list[dict]] = [[env.state_dict(m)] for m in range(env.n)] if record else []
+    kept = [m for m, seed in enumerate(seeds) if record is True or (record and seed in record)]
+    frames: dict[int, list[dict]] = {m: [env.state_dict(m)] for m in kept}
     kicks = np.zeros((env.n, 6), dtype=int)
     passes = np.zeros((env.n, 2), dtype=int)
     turnovers = np.zeros((env.n, 2), dtype=int)
@@ -48,11 +50,12 @@ def play_matches(
                 (passes if previous // 3 == who // 3 else turnovers)[m, previous // 3] += 1
             last_kicker[m] = who
         last_kicker[env.score.sum(axis=1) > before] = -1
-        if record:
-            for m in np.flatnonzero(live):
-                frames[m].append(env.state_dict(m))
+        for m in kept:
+            if live[m]:
+                # The controls each player chose, in its own attacking frame.
+                frames[m].append({**env.state_dict(m), "actions": np.round(actions[m], 3).tolist()})
     stats = {"kicks": kicks, "teammate_transfers": passes, "turnovers": turnovers}
-    return env, stats, frames
+    return env, stats, list(frames.values())
 
 
 def summarise(env: BatchFutsalEnv, stats: dict) -> dict:
