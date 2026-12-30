@@ -73,8 +73,9 @@ class BatchFutsalEnv:
     N_PLAYERS = 6
     ACTION_SIZE = 7
     # own(5) + ball(7) + two teammates(10) + three opponents(12)
-    # + score/time/possession/restart(4) = 38
-    OBSERVATION_SIZE = 38
+    # + score/time/possession/restart(4)
+    # + direction and closeness of ball, opponent goal and own goal(9) = 47
+    OBSERVATION_SIZE = 47
     SIDE = np.array([1.0, 1.0, 1.0, -1.0, -1.0, -1.0])
 
     def __init__(self, n_matches: int, config: GameConfig | None = None):
@@ -129,7 +130,7 @@ class BatchFutsalEnv:
                 self.player_pos[m] = rng.uniform(-extent, extent, size=(6, 2))
                 kind = rng.random()
                 if kind < cfg.chance_fraction + (1.0 - cfg.chance_fraction) / 2:
-                    # The ball starts at a random player's feet ...
+                    # The ball starts at a random player's feet or a short run away ...
                     i = int(rng.integers(6))
                     if kind < cfg.chance_fraction:  # ... close to the goal that player attacks.
                         goal = np.array([self.SIDE[i] * cfg.pitch_length / 2, 0.0])
@@ -137,7 +138,9 @@ class BatchFutsalEnv:
                         away = rng.uniform(1.5, 8.0) * np.array([-self.SIDE[i] * np.cos(angle), np.sin(angle)])
                         self.player_pos[m, i] = np.clip(goal + away, -extent, extent)
                     angle = rng.uniform(0.0, 2.0 * np.pi)
-                    self.ball_pos[m, :2] = self.player_pos[m, i] + 0.6 * np.array([np.cos(angle), np.sin(angle)])
+                    gap = 0.6 if rng.random() < 0.4 else rng.uniform(0.6, 5.0)
+                    self.ball_pos[m, :2] = self.player_pos[m, i] + gap * np.array([np.cos(angle), np.sin(angle)])
+                    self.ball_pos[m, :2] = np.clip(self.ball_pos[m, :2], -extent, extent)
             else:
                 self.ball_pos[m, :2] = rng.uniform(-cfg.ball_start_noise, cfg.ball_start_noise, size=2)
                 self._place_players(m)
@@ -195,6 +198,14 @@ class BatchFutsalEnv:
         near = (ball_dist[np.arange(n), nearest] <= cfg.kick_range) & (self.ball_pos[:, 2] <= 0.9)
         out[:, :, 36] = np.where(near, side[nearest], 0.0)[:, None] * side
         out[:, :, 37] = (self.kickoff_timer > 0.0)[:, None]
+        # Pitch-scaled offsets make a ball one step away look almost like zero, so
+        # the same facts are repeated as unit directions and a 0-1 closeness.
+        goal = np.array([cfg.pitch_length / 2, 0.0])
+        own = self.player_pos * flip
+        for k, offset in enumerate((to_ball * flip, goal - own, -goal - own)):
+            reach = np.linalg.norm(offset, axis=2)
+            out[:, :, 38 + 3 * k:40 + 3 * k] = offset / np.maximum(reach, 1e-6)[..., None]
+            out[:, :, 40 + 3 * k] = np.exp(-reach / 3.0)
         return out
 
     def step(self, actions: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

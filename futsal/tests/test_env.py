@@ -17,7 +17,7 @@ def kick(env, player, **controls):
 
 def test_shapes_and_finite_observations():
     env = make_env(3)
-    assert env.observe().shape == (3, 6, 38)
+    assert env.observe().shape == (3, 6, 47)
     rewards, finished = env.step(np.zeros((3, 6, 7)))
     assert rewards.shape == (3, 2) and not finished.any()
     assert np.isfinite(env.observe()).all()

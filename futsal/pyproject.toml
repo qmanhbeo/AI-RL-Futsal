@@ -11,10 +11,12 @@ dependencies = ["numpy>=1.24", "torch>=2.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
+video = ["opencv-python-headless>=4.5", "pillow>=10.0"]
 
 [project.scripts]
 futsal-match = "futsal_sim.match:main"
 futsal-train = "futsal_sim.train:main"
+futsal-render = "futsal_sim.render:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
