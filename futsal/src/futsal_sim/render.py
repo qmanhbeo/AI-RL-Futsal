@@ -139,6 +139,15 @@ class Arena:
         px = lambda x, y: (int((x + self.length / 2 + m) * k), int((y + self.width / 2 + m) * k))
         x0, y0 = px(-self.length / 2, -self.width / 2)
         x1, y1 = px(self.length / 2, self.width / 2)
+        rng = np.random.default_rng(4)  # spectators around the court
+        shirts = [(92, 78, 128), (120, 92, 140), (84, 104, 146), (142, 108, 112), (70, 62, 104), (168, 140, 124)]
+        for row in range(int((h - y1) / (0.8 * k))):
+            for seat in range(int(w / (0.62 * k))):
+                if rng.random() < 0.8:
+                    x = int((seat + 0.5 * (row % 2) + rng.uniform(0.35, 0.65)) * 0.62 * k)
+                    y = int(y1 + (1.5 + row * 0.8) * k)
+                    cv2.circle(image, (x, y), int(0.25 * k), shirts[rng.integers(6)], -1, cv2.LINE_AA)
+                    cv2.circle(image, (x, y + int(0.3 * k)), int(0.14 * k), (206, 160, 128), -1, cv2.LINE_AA)
         image[y0:y1, x0:x1] = (38, 116, 118)
         for i in range(0, 10, 2):
             a = x0 + (x1 - x0) * i // 10
@@ -165,7 +174,7 @@ class Arena:
         screen = cam.project([(x, y, 0) for x, y in corners])[:, :2].astype(np.float32)
         source = np.array([(0, top), (w, top), (w, h), (0, h)], np.float32)
         cv2.warpPerspective(self.floor, cv2.getPerspectiveTransform(source, screen), (W, H), dst=frame,
-                            flags=cv2.INTER_AREA, borderMode=cv2.BORDER_CONSTANT, borderValue=(20, 16, 32))
+                            flags=cv2.INTER_AREA, borderMode=cv2.BORDER_CONSTANT, borderValue=(36, 30, 52))
 
     def draw_board(self, frame, cam, a, b, colour, height=0.75) -> None:
         q = cam.project([(*a, 0), (*b, 0), (*b, height), (*a, height)])
@@ -265,7 +274,7 @@ class MatchRenderer:
             self.trail.clear(), self.puffs.clear()
         frame = np.empty((H, W, 3), np.uint8)
         zoom = 1.18 if "goal" in s else 1.0
-        self.cam.follow(np.clip(ball[0], -9, 9) * 0.62, np.clip(ball[1], -6, 6), zoom, 1.0 if self.previous is None or jumped else 0.06)
+        self.cam.follow(np.clip(ball[0], -10, 10) * 0.5, np.clip(ball[1], -6, 6), zoom, 1.0 if self.previous is None or jumped else 0.06)
         cam = self.cam
         self.arena.draw_floor(frame, cam)
         self.arena.draw_back(frame, cam, [t[2] for t in self.teams])
