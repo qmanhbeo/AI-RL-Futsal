@@ -21,10 +21,20 @@ From this directory:
     python -m futsal_sim.match --seconds 20 --seed 7 --out runs/demo.jsonl
     python -m futsal_sim.train --episodes 10 --seconds 20 --out checkpoints/pilot
 
-For a full 2-minute match, omit --seconds or set it to 120. Training is CPU-only and may be slow.
+Resume training from its full-state checkpoint:
+
+    python -m futsal_sim.train --episodes 10 --seconds 20 --out checkpoints/pilot --resume checkpoints/pilot/training_state.pt
+
+Evaluate two frozen policies on repeatable seeds:
+
+    python -m futsal_sim.evaluate --team0 checkpoints/pilot/team0.pt --team1 checkpoints/pilot/team1.pt --matches 20 --seconds 120
+
+Snapshots are written under `checkpoints/pilot/opponents/teamN/` every 10 episodes by default. Change this with `--snapshot-every N`, or disable with `--snapshot-every 0`.
 
 ## Honest limitations
 
-This is a first working baseline, not a finished football simulator. Player bodies are planar discs, not articulated 3D characters; the ball has a vertical dimension. Goal posts/net geometry, goalkeeper hand handling, fouls, cards, substitutions, historical opponent pools, four-team tournaments and a video renderer are not implemented. The match outcome is the only environment reward.
+This is a first baseline, not a finished football simulator. Player bodies are planar discs, not articulated 3D characters; the ball has a vertical dimension. Goal posts/net geometry, goalkeeper hand handling, fouls, cards, substitutions, historical-opponent training, four-team tournament infrastructure and a video renderer are not implemented. The current training loop is two-team self-play, not the final four-team competition.
+
+The training reward contains only terminal match outcomes. Evaluation metrics and saved trajectories are diagnostics, not reward shaping.
 
 No behaviour should be described as learned until an identified checkpoint produces it in a recorded match and it survives evaluation against frozen opponents.
