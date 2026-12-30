@@ -1,0 +1,426 @@
+{
+ "first_seed": 40000,
+ "matches_per_pairing": 100,
+ "results": [
+  {
+   "home": "ember",
+   "away": "tide",
+   "matches": 100,
+   "wins": [
+    16,
+    62
+   ],
+   "draws": 22,
+   "mean_goals": [
+    1.48,
+    2.69
+   ],
+   "mean_kicks": [
+    18.95,
+    20.87
+   ],
+   "mean_teammate_transfers": [
+    5.67,
+    6.83
+   ],
+   "mean_turnovers": [
+    9.12,
+    7.93
+   ],
+   "mean_final_stamina": [
+    0.33680406955831305,
+    7.486898660479758e-05
+   ]
+  },
+  {
+   "home": "ember",
+   "away": "volt",
+   "matches": 100,
+   "wins": [
+    42,
+    38
+   ],
+   "draws": 20,
+   "mean_goals": [
+    1.92,
+    1.83
+   ],
+   "mean_kicks": [
+    24.37,
+    23.86
+   ],
+   "mean_teammate_transfers": [
+    6.1,
+    7.19
+   ],
+   "mean_turnovers": [
+    13.25,
+    12.17
+   ],
+   "mean_final_stamina": [
+    0.34496021990913456,
+    2.4455508164921725e-06
+   ]
+  },
+  {
+   "home": "ember",
+   "away": "grove",
+   "matches": 100,
+   "wins": [
+    22,
+    55
+   ],
+   "draws": 23,
+   "mean_goals": [
+    1.82,
+    2.64
+   ],
+   "mean_kicks": [
+    26.96,
+    27.51
+   ],
+   "mean_teammate_transfers": [
+    6.18,
+    8.59
+   ],
+   "mean_turnovers": [
+    15.84,
+    12.84
+   ],
+   "mean_final_stamina": [
+    0.30802062998018254,
+    0.05745631199517554
+   ]
+  },
+  {
+   "home": "tide",
+   "away": "ember",
+   "matches": 100,
+   "wins": [
+    64,
+    20
+   ],
+   "draws": 16,
+   "mean_goals": [
+    2.94,
+    1.56
+   ],
+   "mean_kicks": [
+    21.16,
+    19.18
+   ],
+   "mean_teammate_transfers": [
+    6.51,
+    5.24
+   ],
+   "mean_turnovers": [
+    8.43,
+    9.48
+   ],
+   "mean_final_stamina": [
+    8.666666666666666e-06,
+    0.34224335475903367
+   ]
+  },
+  {
+   "home": "tide",
+   "away": "volt",
+   "matches": 100,
+   "wins": [
+    54,
+    23
+   ],
+   "draws": 23,
+   "mean_goals": [
+    2.99,
+    1.9
+   ],
+   "mean_kicks": [
+    19.38,
+    19.91
+   ],
+   "mean_teammate_transfers": [
+    5.44,
+    7.48
+   ],
+   "mean_turnovers": [
+    8.85,
+    7.19
+   ],
+   "mean_final_stamina": [
+    1.4382942796610506e-05,
+    4.00228532571167e-05
+   ]
+  },
+  {
+   "home": "tide",
+   "away": "grove",
+   "matches": 100,
+   "wins": [
+    38,
+    41
+   ],
+   "draws": 21,
+   "mean_goals": [
+    2.7,
+    2.46
+   ],
+   "mean_kicks": [
+    21.48,
+    23.07
+   ],
+   "mean_teammate_transfers": [
+    5.16,
+    7.87
+   ],
+   "mean_turnovers": [
+    11.59,
+    9.64
+   ],
+   "mean_final_stamina": [
+    1.3246930063932945e-05,
+    0.03972824661593903
+   ]
+  },
+  {
+   "home": "volt",
+   "away": "ember",
+   "matches": 100,
+   "wins": [
+    32,
+    45
+   ],
+   "draws": 23,
+   "mean_goals": [
+    1.94,
+    2.21
+   ],
+   "mean_kicks": [
+    23.15,
+    23.72
+   ],
+   "mean_teammate_transfers": [
+    6.96,
+    5.92
+   ],
+   "mean_turnovers": [
+    11.47,
+    12.76
+   ],
+   "mean_final_stamina": [
+    7.638286505737768e-06,
+    0.3544221612516472
+   ]
+  },
+  {
+   "home": "volt",
+   "away": "tide",
+   "matches": 100,
+   "wins": [
+    20,
+    61
+   ],
+   "draws": 19,
+   "mean_goals": [
+    1.8,
+    2.93
+   ],
+   "mean_kicks": [
+    21.06,
+    18.76
+   ],
+   "mean_teammate_transfers": [
+    8.51,
+    4.88
+   ],
+   "mean_turnovers": [
+    7.41,
+    9.06
+   ],
+   "mean_final_stamina": [
+    3.3093363492618766e-05,
+    8.993621464124941e-06
+   ]
+  },
+  {
+   "home": "volt",
+   "away": "grove",
+   "matches": 100,
+   "wins": [
+    32,
+    48
+   ],
+   "draws": 20,
+   "mean_goals": [
+    1.7,
+    2.2
+   ],
+   "mean_kicks": [
+    32.37,
+    30.06
+   ],
+   "mean_teammate_transfers": [
+    9.97,
+    8.81
+   ],
+   "mean_turnovers": [
+    17.87,
+    15.9
+   ],
+   "mean_final_stamina": [
+    1.6405849452156808e-05,
+    0.027491434104960296
+   ]
+  },
+  {
+   "home": "grove",
+   "away": "ember",
+   "matches": 100,
+   "wins": [
+    68,
+    20
+   ],
+   "draws": 12,
+   "mean_goals": [
+    3.55,
+    1.88
+   ],
+   "mean_kicks": [
+    28.08,
+    27.99
+   ],
+   "mean_teammate_transfers": [
+    8.51,
+    6.09
+   ],
+   "mean_turnovers": [
+    12.9,
+    16.77
+   ],
+   "mean_final_stamina": [
+    0.06168725493397962,
+    0.3061850906587124
+   ]
+  },
+  {
+   "home": "grove",
+   "away": "tide",
+   "matches": 100,
+   "wins": [
+    33,
+    48
+   ],
+   "draws": 19,
+   "mean_goals": [
+    2.26,
+    2.92
+   ],
+   "mean_kicks": [
+    23.22,
+    21.71
+   ],
+   "mean_teammate_transfers": [
+    8.04,
+    5.26
+   ],
+   "mean_turnovers": [
+    9.86,
+    11.65
+   ],
+   "mean_final_stamina": [
+    0.04281703613006741,
+    1.9144499417301064e-05
+   ]
+  },
+  {
+   "home": "grove",
+   "away": "volt",
+   "matches": 100,
+   "wins": [
+    54,
+    23
+   ],
+   "draws": 23,
+   "mean_goals": [
+    2.24,
+    1.56
+   ],
+   "mean_kicks": [
+    30.76,
+    30.36
+   ],
+   "mean_teammate_transfers": [
+    9.38,
+    8.22
+   ],
+   "mean_turnovers": [
+    15.84,
+    17.66
+   ],
+   "mean_final_stamina": [
+    0.026604456433074155,
+    3.9494616988206655e-06
+   ]
+  },
+  {
+   "home": "grove",
+   "away": "grove5min",
+   "matches": 100,
+   "wins": [
+    94,
+    1
+   ],
+   "draws": 5,
+   "mean_goals": [
+    3.76,
+    0.82
+   ],
+   "mean_kicks": [
+    30.53,
+    8.29
+   ],
+   "mean_teammate_transfers": [
+    13.67,
+    0.8
+   ],
+   "mean_turnovers": [
+    5.56,
+    6.37
+   ],
+   "mean_final_stamina": [
+    0.097583071831707,
+    0.09811027798408839
+   ]
+  },
+  {
+   "home": "grove5min",
+   "away": "grove",
+   "matches": 100,
+   "wins": [
+    2,
+    90
+   ],
+   "draws": 8,
+   "mean_goals": [
+    0.79,
+    3.91
+   ],
+   "mean_kicks": [
+    7.79,
+    29.55
+   ],
+   "mean_teammate_transfers": [
+    0.84,
+    14.42
+   ],
+   "mean_turnovers": [
+    5.83,
+    5.33
+   ],
+   "mean_final_stamina": [
+    0.09792535736406553,
+    0.08946605723222217
+   ]
+  }
+ ]
+}

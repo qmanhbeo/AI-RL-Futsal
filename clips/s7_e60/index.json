@@ -1,0 +1,212 @@
+{
+  "teams": [
+    {
+      "path": "/tmp/runs/seed7/stage3/opponents/team0/episode_000060.pt",
+      "sha256": "2a902b61d9556e85169cb3aa88e8e8197f158ca74911b389d09b63463f5c9a9e",
+      "episode": 60,
+      "team": 0,
+      "train_seconds": 333.91841653999927,
+      "training_matches": 30720,
+      "code_version": "3119b5169694"
+    },
+    {
+      "path": "/tmp/runs/seed7/stage3/opponents/team1/episode_000060.pt",
+      "sha256": "1f6b6bd1ebe8e5c23440499c5e6946e85877f67c31676013074d24fd8e83e480",
+      "episode": 60,
+      "team": 1,
+      "train_seconds": 333.91841653999927,
+      "training_matches": 30720,
+      "code_version": "3119b5169694"
+    }
+  ],
+  "matches": 12,
+  "wins": [
+    3,
+    0
+  ],
+  "draws": 9,
+  "mean_goals": [
+    0.25,
+    0.0
+  ],
+  "mean_kicks": [
+    2.1666666666666665,
+    2.4166666666666665
+  ],
+  "mean_teammate_transfers": [
+    0.5833333333333334,
+    1.25
+  ],
+  "mean_turnovers": [
+    0.6666666666666666,
+    0.25
+  ],
+  "mean_final_stamina": [
+    0.07138082613173492,
+    0.12004500063223777
+  ],
+  "replays": [
+    {
+      "replay": "match_9000.jsonl",
+      "seed": 9000,
+      "score": [
+        1,
+        0
+      ],
+      "goals": [
+        {
+          "tick": 60,
+          "time": 6.1000000000000005,
+          "team": 0,
+          "score": [
+            1,
+            0
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 15.209168743908474,
+          "scorer": 2,
+          "speed": 9.696535942082855,
+          "peak_height": 0.11,
+          "spin": 1.5136905312538147,
+          "kick_tick": 43
+        }
+      ]
+    },
+    {
+      "replay": "match_9001.jsonl",
+      "seed": 9001,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9002.jsonl",
+      "seed": 9002,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9003.jsonl",
+      "seed": 9003,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9004.jsonl",
+      "seed": 9004,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9005.jsonl",
+      "seed": 9005,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9006.jsonl",
+      "seed": 9006,
+      "score": [
+        1,
+        0
+      ],
+      "goals": [
+        {
+          "tick": 250,
+          "time": 25.1,
+          "team": 0,
+          "score": [
+            1,
+            0
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 29.11615658522315,
+          "scorer": 0,
+          "speed": 11.072730773538511,
+          "peak_height": 1.414404233241081,
+          "spin": 8.773743867874146,
+          "kick_tick": 192
+        }
+      ]
+    },
+    {
+      "replay": "match_9007.jsonl",
+      "seed": 9007,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9008.jsonl",
+      "seed": 9008,
+      "score": [
+        1,
+        0
+      ],
+      "goals": [
+        {
+          "tick": 883,
+          "time": 88.4,
+          "team": 0,
+          "score": [
+            1,
+            0
+          ],
+          "own_goal": true,
+          "assist": false,
+          "distance": 7.141192533895417,
+          "scorer": 3,
+          "speed": 2.7695609389645335,
+          "peak_height": 0.11,
+          "spin": 1.0749996900558472,
+          "kick_tick": 855
+        }
+      ]
+    },
+    {
+      "replay": "match_9009.jsonl",
+      "seed": 9009,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9010.jsonl",
+      "seed": 9010,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9011.jsonl",
+      "seed": 9011,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    }
+  ]
+}

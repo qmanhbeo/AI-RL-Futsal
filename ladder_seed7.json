@@ -1,0 +1,1087 @@
+{
+  "run": "/tmp/runs/seed7/stage3",
+  "first_seed": 5000,
+  "seconds": 120.0,
+  "results": [
+    {
+      "team0_episode": 0,
+      "team1_episode": 0,
+      "matches": 100,
+      "wins": [
+        0,
+        0
+      ],
+      "draws": 100,
+      "mean_goals": [
+        0.0,
+        0.0
+      ],
+      "mean_kicks": [
+        0.0,
+        0.02
+      ],
+      "mean_teammate_transfers": [
+        0.0,
+        0.0
+      ],
+      "mean_turnovers": [
+        0.0,
+        0.0
+      ],
+      "mean_final_stamina": [
+        0.07517783153133381,
+        0.08531676337957617
+      ]
+    },
+    {
+      "team0_episode": 0,
+      "team1_episode": 60,
+      "matches": 100,
+      "wins": [
+        1,
+        3
+      ],
+      "draws": 96,
+      "mean_goals": [
+        0.02,
+        0.04
+      ],
+      "mean_kicks": [
+        0.29,
+        0.57
+      ],
+      "mean_teammate_transfers": [
+        0.04,
+        0.1
+      ],
+      "mean_turnovers": [
+        0.05,
+        0.2
+      ],
+      "mean_final_stamina": [
+        0.07542752667445117,
+        0.13686186234209455
+      ]
+    },
+    {
+      "team0_episode": 0,
+      "team1_episode": 120,
+      "matches": 100,
+      "wins": [
+        3,
+        74
+      ],
+      "draws": 23,
+      "mean_goals": [
+        0.3,
+        2.36
+      ],
+      "mean_kicks": [
+        5.04,
+        18.34
+      ],
+      "mean_teammate_transfers": [
+        1.09,
+        7.16
+      ],
+      "mean_turnovers": [
+        2.77,
+        3.2
+      ],
+      "mean_final_stamina": [
+        0.07604438406311836,
+        0.12075234531111131
+      ]
+    },
+    {
+      "team0_episode": 0,
+      "team1_episode": 200,
+      "matches": 100,
+      "wins": [
+        1,
+        92
+      ],
+      "draws": 7,
+      "mean_goals": [
+        0.3,
+        4.24
+      ],
+      "mean_kicks": [
+        7.82,
+        22.72
+      ],
+      "mean_teammate_transfers": [
+        1.44,
+        7.85
+      ],
+      "mean_turnovers": [
+        4.73,
+        5.3
+      ],
+      "mean_final_stamina": [
+        0.07513537886015953,
+        0.15478369452042295
+      ]
+    },
+    {
+      "team0_episode": 0,
+      "team1_episode": 440,
+      "matches": 100,
+      "wins": [
+        0,
+        99
+      ],
+      "draws": 1,
+      "mean_goals": [
+        0.23,
+        7.31
+      ],
+      "mean_kicks": [
+        9.44,
+        28.84
+      ],
+      "mean_teammate_transfers": [
+        2.59,
+        11.25
+      ],
+      "mean_turnovers": [
+        5.29,
+        5.74
+      ],
+      "mean_final_stamina": [
+        0.07258865537395315,
+        0.046656724325918185
+      ]
+    },
+    {
+      "team0_episode": 0,
+      "team1_episode": 540,
+      "matches": 100,
+      "wins": [
+        0,
+        100
+      ],
+      "draws": 0,
+      "mean_goals": [
+        0.22,
+        7.54
+      ],
+      "mean_kicks": [
+        5.72,
+        27.72
+      ],
+      "mean_teammate_transfers": [
+        1.47,
+        12.2
+      ],
+      "mean_turnovers": [
+        3.21,
+        3.42
+      ],
+      "mean_final_stamina": [
+        0.07356575502908505,
+        0.019734079647485605
+      ]
+    },
+    {
+      "team0_episode": 60,
+      "team1_episode": 0,
+      "matches": 100,
+      "wins": [
+        15,
+        6
+      ],
+      "draws": 79,
+      "mean_goals": [
+        0.23,
+        0.06
+      ],
+      "mean_kicks": [
+        2.04,
+        0.61
+      ],
+      "mean_teammate_transfers": [
+        0.36,
+        0.17
+      ],
+      "mean_turnovers": [
+        0.36,
+        0.19
+      ],
+      "mean_final_stamina": [
+        0.07841279046468223,
+        0.084915416771958
+      ]
+    },
+    {
+      "team0_episode": 60,
+      "team1_episode": 60,
+      "matches": 100,
+      "wins": [
+        20,
+        23
+      ],
+      "draws": 57,
+      "mean_goals": [
+        0.33,
+        0.31
+      ],
+      "mean_kicks": [
+        2.98,
+        4.25
+      ],
+      "mean_teammate_transfers": [
+        0.53,
+        1.41
+      ],
+      "mean_turnovers": [
+        1.37,
+        0.88
+      ],
+      "mean_final_stamina": [
+        0.06473618146453722,
+        0.11735358394244733
+      ]
+    },
+    {
+      "team0_episode": 60,
+      "team1_episode": 120,
+      "matches": 100,
+      "wins": [
+        13,
+        68
+      ],
+      "draws": 19,
+      "mean_goals": [
+        0.54,
+        1.8
+      ],
+      "mean_kicks": [
+        6.3,
+        19.85
+      ],
+      "mean_teammate_transfers": [
+        0.79,
+        8.07
+      ],
+      "mean_turnovers": [
+        4.07,
+        4.59
+      ],
+      "mean_final_stamina": [
+        0.04682991444650045,
+        0.04728113091362467
+      ]
+    },
+    {
+      "team0_episode": 60,
+      "team1_episode": 200,
+      "matches": 100,
+      "wins": [
+        0,
+        89
+      ],
+      "draws": 11,
+      "mean_goals": [
+        0.57,
+        3.13
+      ],
+      "mean_kicks": [
+        7.49,
+        23.42
+      ],
+      "mean_teammate_transfers": [
+        0.98,
+        9.09
+      ],
+      "mean_turnovers": [
+        5.23,
+        5.87
+      ],
+      "mean_final_stamina": [
+        0.041350896804831824,
+        0.07862684335759075
+      ]
+    },
+    {
+      "team0_episode": 60,
+      "team1_episode": 440,
+      "matches": 100,
+      "wins": [
+        0,
+        97
+      ],
+      "draws": 3,
+      "mean_goals": [
+        0.38,
+        5.92
+      ],
+      "mean_kicks": [
+        8.54,
+        28.75
+      ],
+      "mean_teammate_transfers": [
+        1.19,
+        10.99
+      ],
+      "mean_turnovers": [
+        6.04,
+        6.8
+      ],
+      "mean_final_stamina": [
+        0.0361864173290457,
+        0.003663982526100293
+      ]
+    },
+    {
+      "team0_episode": 60,
+      "team1_episode": 540,
+      "matches": 100,
+      "wins": [
+        0,
+        100
+      ],
+      "draws": 0,
+      "mean_goals": [
+        0.33,
+        6.97
+      ],
+      "mean_kicks": [
+        7.14,
+        28.25
+      ],
+      "mean_teammate_transfers": [
+        1.19,
+        11.37
+      ],
+      "mean_turnovers": [
+        4.8,
+        5.25
+      ],
+      "mean_final_stamina": [
+        0.03579357294842514,
+        0.00433544770774442
+      ]
+    },
+    {
+      "team0_episode": 120,
+      "team1_episode": 0,
+      "matches": 100,
+      "wins": [
+        66,
+        11
+      ],
+      "draws": 23,
+      "mean_goals": [
+        1.27,
+        0.28
+      ],
+      "mean_kicks": [
+        13.62,
+        2.92
+      ],
+      "mean_teammate_transfers": [
+        5.93,
+        0.51
+      ],
+      "mean_turnovers": [
+        1.99,
+        1.71
+      ],
+      "mean_final_stamina": [
+        0.08155994154742166,
+        0.08262794897778812
+      ]
+    },
+    {
+      "team0_episode": 120,
+      "team1_episode": 60,
+      "matches": 100,
+      "wins": [
+        46,
+        18
+      ],
+      "draws": 36,
+      "mean_goals": [
+        1.07,
+        0.48
+      ],
+      "mean_kicks": [
+        11.6,
+        3.68
+      ],
+      "mean_teammate_transfers": [
+        4.67,
+        0.75
+      ],
+      "mean_turnovers": [
+        2.27,
+        1.52
+      ],
+      "mean_final_stamina": [
+        0.05967150512539791,
+        0.09883982135675995
+      ]
+    },
+    {
+      "team0_episode": 120,
+      "team1_episode": 120,
+      "matches": 100,
+      "wins": [
+        19,
+        57
+      ],
+      "draws": 24,
+      "mean_goals": [
+        1.05,
+        1.87
+      ],
+      "mean_kicks": [
+        10.65,
+        15.81
+      ],
+      "mean_teammate_transfers": [
+        3.06,
+        5.73
+      ],
+      "mean_turnovers": [
+        4.8,
+        4.28
+      ],
+      "mean_final_stamina": [
+        0.038065098613540196,
+        0.0629517189900965
+      ]
+    },
+    {
+      "team0_episode": 120,
+      "team1_episode": 200,
+      "matches": 100,
+      "wins": [
+        12,
+        74
+      ],
+      "draws": 14,
+      "mean_goals": [
+        1.2,
+        2.99
+      ],
+      "mean_kicks": [
+        10.83,
+        19.52
+      ],
+      "mean_teammate_transfers": [
+        3.32,
+        7.82
+      ],
+      "mean_turnovers": [
+        5.01,
+        4.34
+      ],
+      "mean_final_stamina": [
+        0.02402594111660251,
+        0.0759967334977968
+      ]
+    },
+    {
+      "team0_episode": 120,
+      "team1_episode": 440,
+      "matches": 100,
+      "wins": [
+        1,
+        99
+      ],
+      "draws": 0,
+      "mean_goals": [
+        0.44,
+        7.16
+      ],
+      "mean_kicks": [
+        7.45,
+        29.36
+      ],
+      "mean_teammate_transfers": [
+        1.01,
+        12.04
+      ],
+      "mean_turnovers": [
+        5.34,
+        5.04
+      ],
+      "mean_final_stamina": [
+        0.011349095905157864,
+        0.0018530445492877618
+      ]
+    },
+    {
+      "team0_episode": 120,
+      "team1_episode": 540,
+      "matches": 100,
+      "wins": [
+        0,
+        100
+      ],
+      "draws": 0,
+      "mean_goals": [
+        0.45,
+        7.68
+      ],
+      "mean_kicks": [
+        6.05,
+        28.06
+      ],
+      "mean_teammate_transfers": [
+        1.05,
+        11.79
+      ],
+      "mean_turnovers": [
+        4.12,
+        4.07
+      ],
+      "mean_final_stamina": [
+        0.01307787516274216,
+        0.014264810876723875
+      ]
+    },
+    {
+      "team0_episode": 200,
+      "team1_episode": 0,
+      "matches": 100,
+      "wins": [
+        91,
+        4
+      ],
+      "draws": 5,
+      "mean_goals": [
+        2.91,
+        0.27
+      ],
+      "mean_kicks": [
+        22.11,
+        3.79
+      ],
+      "mean_teammate_transfers": [
+        10.25,
+        0.61
+      ],
+      "mean_turnovers": [
+        2.69,
+        2.5
+      ],
+      "mean_final_stamina": [
+        0.06933190401379342,
+        0.08072953997688802
+      ]
+    },
+    {
+      "team0_episode": 200,
+      "team1_episode": 60,
+      "matches": 100,
+      "wins": [
+        86,
+        8
+      ],
+      "draws": 6,
+      "mean_goals": [
+        2.71,
+        0.47
+      ],
+      "mean_kicks": [
+        20.78,
+        3.72
+      ],
+      "mean_teammate_transfers": [
+        9.18,
+        0.53
+      ],
+      "mean_turnovers": [
+        2.78,
+        2.31
+      ],
+      "mean_final_stamina": [
+        0.09696121490490354,
+        0.07882993089408545
+      ]
+    },
+    {
+      "team0_episode": 200,
+      "team1_episode": 120,
+      "matches": 100,
+      "wins": [
+        55,
+        24
+      ],
+      "draws": 21,
+      "mean_goals": [
+        2.17,
+        1.43
+      ],
+      "mean_kicks": [
+        19.39,
+        12.33
+      ],
+      "mean_teammate_transfers": [
+        6.83,
+        4.03
+      ],
+      "mean_turnovers": [
+        5.99,
+        4.61
+      ],
+      "mean_final_stamina": [
+        0.09543657790324232,
+        0.04372980093821543
+      ]
+    },
+    {
+      "team0_episode": 200,
+      "team1_episode": 200,
+      "matches": 100,
+      "wins": [
+        35,
+        48
+      ],
+      "draws": 17,
+      "mean_goals": [
+        1.92,
+        2.3
+      ],
+      "mean_kicks": [
+        19.68,
+        14.91
+      ],
+      "mean_teammate_transfers": [
+        7.77,
+        5.7
+      ],
+      "mean_turnovers": [
+        6.11,
+        4.09
+      ],
+      "mean_final_stamina": [
+        0.08080539399062583,
+        0.07255707586434118
+      ]
+    },
+    {
+      "team0_episode": 200,
+      "team1_episode": 440,
+      "matches": 100,
+      "wins": [
+        0,
+        97
+      ],
+      "draws": 3,
+      "mean_goals": [
+        0.73,
+        5.86
+      ],
+      "mean_kicks": [
+        12.72,
+        25.99
+      ],
+      "mean_teammate_transfers": [
+        2.36,
+        9.86
+      ],
+      "mean_turnovers": [
+        8.39,
+        5.8
+      ],
+      "mean_final_stamina": [
+        0.07936696347629435,
+        0.0019055582691754462
+      ]
+    },
+    {
+      "team0_episode": 200,
+      "team1_episode": 540,
+      "matches": 100,
+      "wins": [
+        1,
+        98
+      ],
+      "draws": 1,
+      "mean_goals": [
+        0.58,
+        6.34
+      ],
+      "mean_kicks": [
+        9.93,
+        26.43
+      ],
+      "mean_teammate_transfers": [
+        1.92,
+        10.67
+      ],
+      "mean_turnovers": [
+        6.64,
+        4.52
+      ],
+      "mean_final_stamina": [
+        0.08952722931128645,
+        0.006673033871606176
+      ]
+    },
+    {
+      "team0_episode": 440,
+      "team1_episode": 0,
+      "matches": 100,
+      "wins": [
+        98,
+        1
+      ],
+      "draws": 1,
+      "mean_goals": [
+        5.88,
+        0.14
+      ],
+      "mean_kicks": [
+        26.92,
+        5.26
+      ],
+      "mean_teammate_transfers": [
+        11.13,
+        1.17
+      ],
+      "mean_turnovers": [
+        3.51,
+        3.15
+      ],
+      "mean_final_stamina": [
+        0.2738709717052615,
+        0.07986708506980147
+      ]
+    },
+    {
+      "team0_episode": 440,
+      "team1_episode": 60,
+      "matches": 100,
+      "wins": [
+        98,
+        0
+      ],
+      "draws": 2,
+      "mean_goals": [
+        5.99,
+        0.13
+      ],
+      "mean_kicks": [
+        26.78,
+        5.33
+      ],
+      "mean_teammate_transfers": [
+        11.05,
+        1.02
+      ],
+      "mean_turnovers": [
+        3.89,
+        3.63
+      ],
+      "mean_final_stamina": [
+        0.24695894010766983,
+        0.0743048818999852
+      ]
+    },
+    {
+      "team0_episode": 440,
+      "team1_episode": 120,
+      "matches": 100,
+      "wins": [
+        100,
+        0
+      ],
+      "draws": 0,
+      "mean_goals": [
+        5.42,
+        0.38
+      ],
+      "mean_kicks": [
+        27.54,
+        8.89
+      ],
+      "mean_teammate_transfers": [
+        10.29,
+        1.89
+      ],
+      "mean_turnovers": [
+        5.88,
+        5.74
+      ],
+      "mean_final_stamina": [
+        0.2183658211508416,
+        0.040643237092651364
+      ]
+    },
+    {
+      "team0_episode": 440,
+      "team1_episode": 200,
+      "matches": 100,
+      "wins": [
+        94,
+        2
+      ],
+      "draws": 4,
+      "mean_goals": [
+        4.9,
+        0.76
+      ],
+      "mean_kicks": [
+        26.66,
+        12.61
+      ],
+      "mean_teammate_transfers": [
+        9.2,
+        3.35
+      ],
+      "mean_turnovers": [
+        7.37,
+        6.99
+      ],
+      "mean_final_stamina": [
+        0.20154190587598167,
+        0.08204735072645875
+      ]
+    },
+    {
+      "team0_episode": 440,
+      "team1_episode": 440,
+      "matches": 100,
+      "wins": [
+        33,
+        50
+      ],
+      "draws": 17,
+      "mean_goals": [
+        1.74,
+        2.17
+      ],
+      "mean_kicks": [
+        20.96,
+        21.26
+      ],
+      "mean_teammate_transfers": [
+        6.41,
+        6.87
+      ],
+      "mean_turnovers": [
+        9.27,
+        9.1
+      ],
+      "mean_final_stamina": [
+        0.2315760028351651,
+        2.626388064075672e-05
+      ]
+    },
+    {
+      "team0_episode": 440,
+      "team1_episode": 540,
+      "matches": 100,
+      "wins": [
+        17,
+        73
+      ],
+      "draws": 10,
+      "mean_goals": [
+        1.5,
+        3.06
+      ],
+      "mean_kicks": [
+        17.99,
+        22.72
+      ],
+      "mean_teammate_transfers": [
+        5.03,
+        7.74
+      ],
+      "mean_turnovers": [
+        8.89,
+        8.38
+      ],
+      "mean_final_stamina": [
+        0.23818444328901875,
+        7.241187553061065e-06
+      ]
+    },
+    {
+      "team0_episode": 540,
+      "team1_episode": 0,
+      "matches": 100,
+      "wins": [
+        100,
+        0
+      ],
+      "draws": 0,
+      "mean_goals": [
+        6.63,
+        0.17
+      ],
+      "mean_kicks": [
+        28.75,
+        5.66
+      ],
+      "mean_teammate_transfers": [
+        11.68,
+        1.04
+      ],
+      "mean_turnovers": [
+        3.87,
+        3.41
+      ],
+      "mean_final_stamina": [
+        0.3305695707653095,
+        0.0786315572573519
+      ]
+    },
+    {
+      "team0_episode": 540,
+      "team1_episode": 60,
+      "matches": 100,
+      "wins": [
+        100,
+        0
+      ],
+      "draws": 0,
+      "mean_goals": [
+        7.01,
+        0.25
+      ],
+      "mean_kicks": [
+        28.84,
+        4.88
+      ],
+      "mean_teammate_transfers": [
+        11.66,
+        0.68
+      ],
+      "mean_turnovers": [
+        3.86,
+        3.53
+      ],
+      "mean_final_stamina": [
+        0.31789558221240394,
+        0.07048517100785671
+      ]
+    },
+    {
+      "team0_episode": 540,
+      "team1_episode": 120,
+      "matches": 100,
+      "wins": [
+        98,
+        0
+      ],
+      "draws": 2,
+      "mean_goals": [
+        5.91,
+        0.47
+      ],
+      "mean_kicks": [
+        29.2,
+        9.31
+      ],
+      "mean_teammate_transfers": [
+        10.98,
+        2.45
+      ],
+      "mean_turnovers": [
+        6.07,
+        5.63
+      ],
+      "mean_final_stamina": [
+        0.28701982000705517,
+        0.03751785512263187
+      ]
+    },
+    {
+      "team0_episode": 540,
+      "team1_episode": 200,
+      "matches": 100,
+      "wins": [
+        94,
+        1
+      ],
+      "draws": 5,
+      "mean_goals": [
+        5.56,
+        1.22
+      ],
+      "mean_kicks": [
+        27.4,
+        12.49
+      ],
+      "mean_teammate_transfers": [
+        8.65,
+        3.21
+      ],
+      "mean_turnovers": [
+        8.0,
+        6.68
+      ],
+      "mean_final_stamina": [
+        0.2729117629715353,
+        0.06914332403978042
+      ]
+    },
+    {
+      "team0_episode": 540,
+      "team1_episode": 440,
+      "matches": 100,
+      "wins": [
+        41,
+        38
+      ],
+      "draws": 21,
+      "mean_goals": [
+        2.29,
+        2.27
+      ],
+      "mean_kicks": [
+        22.74,
+        19.65
+      ],
+      "mean_teammate_transfers": [
+        6.18,
+        5.79
+      ],
+      "mean_turnovers": [
+        10.43,
+        9.25
+      ],
+      "mean_final_stamina": [
+        0.33705591015562314,
+        4.5910139391051155e-06
+      ]
+    },
+    {
+      "team0_episode": 540,
+      "team1_episode": 540,
+      "matches": 100,
+      "wins": [
+        24,
+        59
+      ],
+      "draws": 17,
+      "mean_goals": [
+        1.84,
+        3.11
+      ],
+      "mean_kicks": [
+        19.31,
+        20.6
+      ],
+      "mean_teammate_transfers": [
+        5.18,
+        6.46
+      ],
+      "mean_turnovers": [
+        8.95,
+        7.66
+      ],
+      "mean_final_stamina": [
+        0.3277729633751703,
+        2.1666666666666665e-06
+      ]
+    }
+  ]
+}

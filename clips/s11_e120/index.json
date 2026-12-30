@@ -1,0 +1,969 @@
+{
+  "teams": [
+    {
+      "path": "/tmp/runs/seed11/stage3/opponents/team0/episode_000120.pt",
+      "sha256": "c6bc3a9af361760ad0d496865195e62bd7346ff63a450926d359e894233d471b",
+      "episode": 120,
+      "team": 0,
+      "train_seconds": 637.4311785999998,
+      "training_matches": 61440,
+      "code_version": "3119b5169694"
+    },
+    {
+      "path": "/tmp/runs/seed11/stage3/opponents/team1/episode_000120.pt",
+      "sha256": "ac57a3e60b58e455070fc88bc35749daadf036d2ce8b667d71f5c8f2fa886bab",
+      "episode": 120,
+      "team": 1,
+      "train_seconds": 637.4311785999998,
+      "training_matches": 61440,
+      "code_version": "3119b5169694"
+    }
+  ],
+  "matches": 12,
+  "wins": [
+    3,
+    5
+  ],
+  "draws": 4,
+  "mean_goals": [
+    1.5,
+    2.4166666666666665
+  ],
+  "mean_kicks": [
+    13.5,
+    18.166666666666668
+  ],
+  "mean_teammate_transfers": [
+    3.9166666666666665,
+    4.833333333333333
+  ],
+  "mean_turnovers": [
+    5.916666666666667,
+    7.583333333333333
+  ],
+  "mean_final_stamina": [
+    0.11920528496497867,
+    0.16037325931821758
+  ],
+  "replays": [
+    {
+      "replay": "match_9000.jsonl",
+      "seed": 9000,
+      "score": [
+        2,
+        4
+      ],
+      "goals": [
+        {
+          "tick": 403,
+          "time": 40.400000000000006,
+          "team": 0,
+          "score": [
+            1,
+            0
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 14.80938929009379,
+          "scorer": 2,
+          "speed": 14.251145883381948,
+          "peak_height": 0.15885645249485972,
+          "spin": 3.1524378061294556,
+          "kick_tick": 391
+        },
+        {
+          "tick": 460,
+          "time": 46.1,
+          "team": 1,
+          "score": [
+            1,
+            1
+          ],
+          "own_goal": false,
+          "assist": true,
+          "distance": 11.81563356412953,
+          "scorer": 4,
+          "speed": 15.480993419667938,
+          "peak_height": 0.11,
+          "spin": 2.5563213229179382,
+          "kick_tick": 452
+        },
+        {
+          "tick": 728,
+          "time": 72.9,
+          "team": 1,
+          "score": [
+            1,
+            2
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 9.74296788722607,
+          "scorer": 3,
+          "speed": 11.68078842803481,
+          "peak_height": 0.11,
+          "spin": -5.8697240352630615,
+          "kick_tick": 720
+        },
+        {
+          "tick": 931,
+          "time": 93.2,
+          "team": 1,
+          "score": [
+            1,
+            3
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 7.485914751943847,
+          "scorer": 4,
+          "speed": 12.192268766986906,
+          "peak_height": 0.11,
+          "spin": 9.355509996414185,
+          "kick_tick": 925
+        },
+        {
+          "tick": 1002,
+          "time": 100.30000000000001,
+          "team": 1,
+          "score": [
+            1,
+            4
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 15.0,
+          "scorer": 5,
+          "speed": 4.161989890986704,
+          "peak_height": 0.5045926748633385,
+          "spin": 4.094267249107361,
+          "kick_tick": 946
+        },
+        {
+          "tick": 1080,
+          "time": 108.10000000000001,
+          "team": 0,
+          "score": [
+            2,
+            4
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 28.819339549698103,
+          "scorer": 0,
+          "speed": 13.577225246135477,
+          "peak_height": 0.11,
+          "spin": -2.6562564969062805,
+          "kick_tick": 1042
+        }
+      ]
+    },
+    {
+      "replay": "match_9001.jsonl",
+      "seed": 9001,
+      "score": [
+        2,
+        1
+      ],
+      "goals": [
+        {
+          "tick": 584,
+          "time": 58.5,
+          "team": 0,
+          "score": [
+            1,
+            0
+          ],
+          "own_goal": false,
+          "assist": true,
+          "distance": 0.4354410390825992,
+          "scorer": 2,
+          "speed": 3.375184508513917,
+          "peak_height": 0.11,
+          "spin": -0.19776836782693863,
+          "kick_tick": 583
+        },
+        {
+          "tick": 844,
+          "time": 84.5,
+          "team": 0,
+          "score": [
+            2,
+            0
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 20.50822513006606,
+          "scorer": 2,
+          "speed": 12.711507810239883,
+          "peak_height": 0.7742148756027222,
+          "spin": 0.46260420978069305,
+          "kick_tick": 826
+        },
+        {
+          "tick": 908,
+          "time": 90.9,
+          "team": 1,
+          "score": [
+            2,
+            1
+          ],
+          "own_goal": false,
+          "assist": true,
+          "distance": 7.830657166502673,
+          "scorer": 4,
+          "speed": 10.810476910758773,
+          "peak_height": 0.11,
+          "spin": -1.0734670758247375,
+          "kick_tick": 902
+        }
+      ]
+    },
+    {
+      "replay": "match_9002.jsonl",
+      "seed": 9002,
+      "score": [
+        0,
+        3
+      ],
+      "goals": [
+        {
+          "tick": 1051,
+          "time": 105.2,
+          "team": 1,
+          "score": [
+            0,
+            1
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 5.381278389751123,
+          "scorer": 3,
+          "speed": 14.76114895646984,
+          "peak_height": 0.31549312224388126,
+          "spin": -4.775904536247253,
+          "kick_tick": 1048
+        },
+        {
+          "tick": 1115,
+          "time": 111.60000000000001,
+          "team": 1,
+          "score": [
+            0,
+            2
+          ],
+          "own_goal": true,
+          "assist": false,
+          "distance": 11.147226716325063,
+          "scorer": 2,
+          "speed": 10.64753457584634,
+          "peak_height": 0.38303463211059574,
+          "spin": 3.4194223880767822,
+          "kick_tick": 1089
+        },
+        {
+          "tick": 1178,
+          "time": 117.9,
+          "team": 1,
+          "score": [
+            0,
+            3
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 3.474345220625571,
+          "scorer": 5,
+          "speed": 7.88469236614741,
+          "peak_height": 0.11,
+          "spin": 3.771519184112549,
+          "kick_tick": 1174
+        }
+      ]
+    },
+    {
+      "replay": "match_9003.jsonl",
+      "seed": 9003,
+      "score": [
+        4,
+        3
+      ],
+      "goals": [
+        {
+          "tick": 481,
+          "time": 48.2,
+          "team": 0,
+          "score": [
+            1,
+            0
+          ],
+          "own_goal": true,
+          "assist": false,
+          "distance": 6.391886339552573,
+          "scorer": 3,
+          "speed": 9.894197868449584,
+          "peak_height": 0.11,
+          "spin": -0.22192391753196716,
+          "kick_tick": 424
+        },
+        {
+          "tick": 540,
+          "time": 54.1,
+          "team": 0,
+          "score": [
+            2,
+            0
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 18.79784084895683,
+          "scorer": 1,
+          "speed": 11.234955663093674,
+          "peak_height": 0.493678296995163,
+          "spin": -2.7738967537879944,
+          "kick_tick": 508
+        },
+        {
+          "tick": 630,
+          "time": 63.1,
+          "team": 1,
+          "score": [
+            2,
+            1
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 9.842512221051363,
+          "scorer": 5,
+          "speed": 10.66530154822374,
+          "peak_height": 1.6092381525039658,
+          "spin": 2.14959579706192,
+          "kick_tick": 621
+        },
+        {
+          "tick": 858,
+          "time": 85.9,
+          "team": 0,
+          "score": [
+            3,
+            1
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 10.729107024794517,
+          "scorer": 2,
+          "speed": 14.165594136342733,
+          "peak_height": 0.11,
+          "spin": -0.1791936457157135,
+          "kick_tick": 851
+        },
+        {
+          "tick": 1067,
+          "time": 106.80000000000001,
+          "team": 0,
+          "score": [
+            4,
+            1
+          ],
+          "own_goal": false,
+          "assist": true,
+          "distance": 3.647660031286642,
+          "scorer": 1,
+          "speed": 14.366858993962596,
+          "peak_height": 0.5173040931463242,
+          "spin": -0.002753019332885742,
+          "kick_tick": 1065
+        },
+        {
+          "tick": 1156,
+          "time": 115.7,
+          "team": 1,
+          "score": [
+            4,
+            2
+          ],
+          "own_goal": false,
+          "assist": true,
+          "distance": 6.306372951050933,
+          "scorer": 5,
+          "speed": 12.172307111671305,
+          "peak_height": 0.11,
+          "spin": -8.706849575042725,
+          "kick_tick": 1152
+        },
+        {
+          "tick": 1193,
+          "time": 119.4,
+          "team": 1,
+          "score": [
+            4,
+            3
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 15.0,
+          "scorer": 5,
+          "speed": 8.333034000068189,
+          "peak_height": 0.11,
+          "spin": -0.8598169684410095,
+          "kick_tick": 1173
+        }
+      ]
+    },
+    {
+      "replay": "match_9004.jsonl",
+      "seed": 9004,
+      "score": [
+        1,
+        1
+      ],
+      "goals": [
+        {
+          "tick": 777,
+          "time": 77.80000000000001,
+          "team": 0,
+          "score": [
+            1,
+            0
+          ],
+          "own_goal": true,
+          "assist": false,
+          "distance": 5.543772404947428,
+          "scorer": 5,
+          "speed": 12.38072328558772,
+          "peak_height": 0.11,
+          "spin": -2.5127890706062317,
+          "kick_tick": 765
+        },
+        {
+          "tick": 829,
+          "time": 83.0,
+          "team": 1,
+          "score": [
+            1,
+            1
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 25.15660475312377,
+          "scorer": 3,
+          "speed": 14.4446006734639,
+          "peak_height": 0.11,
+          "spin": 0.4673001319169998,
+          "kick_tick": 809
+        }
+      ]
+    },
+    {
+      "replay": "match_9005.jsonl",
+      "seed": 9005,
+      "score": [
+        1,
+        3
+      ],
+      "goals": [
+        {
+          "tick": 218,
+          "time": 21.900000000000002,
+          "team": 1,
+          "score": [
+            0,
+            1
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 20.818164012491906,
+          "scorer": 3,
+          "speed": 11.32612701584919,
+          "peak_height": 0.11,
+          "spin": -5.135063409805298,
+          "kick_tick": 192
+        },
+        {
+          "tick": 261,
+          "time": 26.200000000000003,
+          "team": 0,
+          "score": [
+            1,
+            1
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 20.258183343697084,
+          "scorer": 1,
+          "speed": 15.782778137238584,
+          "peak_height": 0.3508333717823029,
+          "spin": -0.18637636676430702,
+          "kick_tick": 239
+        },
+        {
+          "tick": 379,
+          "time": 38.0,
+          "team": 1,
+          "score": [
+            1,
+            2
+          ],
+          "own_goal": false,
+          "assist": true,
+          "distance": 5.234532740468535,
+          "scorer": 4,
+          "speed": 14.637880059870932,
+          "peak_height": 0.11,
+          "spin": -4.907118201255798,
+          "kick_tick": 376
+        },
+        {
+          "tick": 876,
+          "time": 87.7,
+          "team": 1,
+          "score": [
+            1,
+            3
+          ],
+          "own_goal": false,
+          "assist": true,
+          "distance": 1.5700972662303376,
+          "scorer": 4,
+          "speed": 6.870937075839876,
+          "peak_height": 0.11,
+          "spin": 6.519438743591309,
+          "kick_tick": 874
+        }
+      ]
+    },
+    {
+      "replay": "match_9006.jsonl",
+      "seed": 9006,
+      "score": [
+        0,
+        3
+      ],
+      "goals": [
+        {
+          "tick": 582,
+          "time": 58.300000000000004,
+          "team": 1,
+          "score": [
+            0,
+            1
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 4.575139167789152,
+          "scorer": 3,
+          "speed": 11.834186806212609,
+          "peak_height": 0.11,
+          "spin": 4.115023970603943,
+          "kick_tick": 578
+        },
+        {
+          "tick": 864,
+          "time": 86.5,
+          "team": 1,
+          "score": [
+            0,
+            2
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 8.088467958401468,
+          "scorer": 5,
+          "speed": 10.386948454994059,
+          "peak_height": 0.11,
+          "spin": -3.6126065254211426,
+          "kick_tick": 857
+        },
+        {
+          "tick": 908,
+          "time": 90.9,
+          "team": 1,
+          "score": [
+            0,
+            3
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 13.988783255930233,
+          "scorer": 5,
+          "speed": 13.818953391490663,
+          "peak_height": 0.41025099823713385,
+          "spin": 4.7194976806640625,
+          "kick_tick": 896
+        }
+      ]
+    },
+    {
+      "replay": "match_9007.jsonl",
+      "seed": 9007,
+      "score": [
+        2,
+        2
+      ],
+      "goals": [
+        {
+          "tick": 142,
+          "time": 14.3,
+          "team": 0,
+          "score": [
+            1,
+            0
+          ],
+          "own_goal": false,
+          "assist": true,
+          "distance": 23.865395602298907,
+          "scorer": 1,
+          "speed": 8.940945910525114,
+          "peak_height": 0.8897166966438294,
+          "spin": -3.334936738014221,
+          "kick_tick": 94
+        },
+        {
+          "tick": 557,
+          "time": 55.800000000000004,
+          "team": 0,
+          "score": [
+            2,
+            0
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 25.24650613076256,
+          "scorer": 2,
+          "speed": 9.528766602420086,
+          "peak_height": 0.37993698292970657,
+          "spin": -2.9633649587631226,
+          "kick_tick": 494
+        },
+        {
+          "tick": 917,
+          "time": 91.80000000000001,
+          "team": 1,
+          "score": [
+            2,
+            1
+          ],
+          "own_goal": true,
+          "assist": false,
+          "distance": 19.790372500273424,
+          "scorer": 2,
+          "speed": 7.355807104585976,
+          "peak_height": 0.11,
+          "spin": 2.361142873764038,
+          "kick_tick": 854
+        },
+        {
+          "tick": 967,
+          "time": 96.80000000000001,
+          "team": 1,
+          "score": [
+            2,
+            2
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 7.45769420008354,
+          "scorer": 5,
+          "speed": 14.46374469580383,
+          "peak_height": 0.11,
+          "spin": -4.74286687374115,
+          "kick_tick": 962
+        }
+      ]
+    },
+    {
+      "replay": "match_9008.jsonl",
+      "seed": 9008,
+      "score": [
+        3,
+        0
+      ],
+      "goals": [
+        {
+          "tick": 679,
+          "time": 68.0,
+          "team": 0,
+          "score": [
+            1,
+            0
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 14.319728222020755,
+          "scorer": 0,
+          "speed": 8.06388113199215,
+          "peak_height": 0.11,
+          "spin": 5.0253260135650635,
+          "kick_tick": 645
+        },
+        {
+          "tick": 903,
+          "time": 90.4,
+          "team": 0,
+          "score": [
+            2,
+            0
+          ],
+          "own_goal": false,
+          "assist": true,
+          "distance": 19.337061069220308,
+          "scorer": 1,
+          "speed": 15.034357800372781,
+          "peak_height": 0.11,
+          "spin": 3.851226568222046,
+          "kick_tick": 889
+        },
+        {
+          "tick": 1128,
+          "time": 112.9,
+          "team": 0,
+          "score": [
+            3,
+            0
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 17.765313984269195,
+          "scorer": 1,
+          "speed": 11.652380213467831,
+          "peak_height": 0.11,
+          "spin": 4.354681491851807,
+          "kick_tick": 1111
+        }
+      ]
+    },
+    {
+      "replay": "match_9009.jsonl",
+      "seed": 9009,
+      "score": [
+        0,
+        6
+      ],
+      "goals": [
+        {
+          "tick": 95,
+          "time": 9.600000000000001,
+          "team": 1,
+          "score": [
+            0,
+            1
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 3.0022456064153746,
+          "scorer": 5,
+          "speed": 10.652980760475403,
+          "peak_height": 0.4915130441427231,
+          "spin": 2.0072402358055115,
+          "kick_tick": 93
+        },
+        {
+          "tick": 146,
+          "time": 14.700000000000001,
+          "team": 1,
+          "score": [
+            0,
+            2
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 14.913835233903747,
+          "scorer": 5,
+          "speed": 10.206417152385622,
+          "peak_height": 0.11,
+          "spin": -2.368074417114258,
+          "kick_tick": 115
+        },
+        {
+          "tick": 170,
+          "time": 17.1,
+          "team": 1,
+          "score": [
+            0,
+            3
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 15.0,
+          "scorer": 5,
+          "speed": 14.699107818654115,
+          "peak_height": 0.11,
+          "spin": -6.828282594680786,
+          "kick_tick": 160
+        },
+        {
+          "tick": 394,
+          "time": 39.5,
+          "team": 1,
+          "score": [
+            0,
+            4
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 13.90690537569577,
+          "scorer": 3,
+          "speed": 14.013746050288002,
+          "peak_height": 0.11,
+          "spin": -1.6290332078933716,
+          "kick_tick": 384
+        },
+        {
+          "tick": 601,
+          "time": 60.2,
+          "team": 1,
+          "score": [
+            0,
+            5
+          ],
+          "own_goal": true,
+          "assist": false,
+          "distance": 10.09069947448563,
+          "scorer": 1,
+          "speed": 15.61950728494069,
+          "peak_height": 0.3956842874526978,
+          "spin": -6.832868814468384,
+          "kick_tick": 595
+        },
+        {
+          "tick": 683,
+          "time": 68.4,
+          "team": 1,
+          "score": [
+            0,
+            6
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 7.244070727119305,
+          "scorer": 5,
+          "speed": 11.255068353626696,
+          "peak_height": 0.11,
+          "spin": -0.15854723006486893,
+          "kick_tick": 677
+        }
+      ]
+    },
+    {
+      "replay": "match_9010.jsonl",
+      "seed": 9010,
+      "score": [
+        1,
+        1
+      ],
+      "goals": [
+        {
+          "tick": 971,
+          "time": 97.2,
+          "team": 0,
+          "score": [
+            1,
+            0
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 12.554723066294837,
+          "scorer": 1,
+          "speed": 12.312132921198868,
+          "peak_height": 1.7925357568263993,
+          "spin": 2.0276100039482117,
+          "kick_tick": 961
+        },
+        {
+          "tick": 1083,
+          "time": 108.4,
+          "team": 1,
+          "score": [
+            1,
+            1
+          ],
+          "own_goal": false,
+          "assist": true,
+          "distance": 2.0401769088970485,
+          "scorer": 5,
+          "speed": 12.071583803193498,
+          "peak_height": 0.11,
+          "spin": 9.8684663772583,
+          "kick_tick": 1082
+        }
+      ]
+    },
+    {
+      "replay": "match_9011.jsonl",
+      "seed": 9011,
+      "score": [
+        2,
+        2
+      ],
+      "goals": [
+        {
+          "tick": 191,
+          "time": 19.200000000000003,
+          "team": 0,
+          "score": [
+            1,
+            0
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 25.626684381401592,
+          "scorer": 0,
+          "speed": 15.526746347945071,
+          "peak_height": 0.11,
+          "spin": -7.4751527309417725,
+          "kick_tick": 162
+        },
+        {
+          "tick": 270,
+          "time": 27.1,
+          "team": 1,
+          "score": [
+            1,
+            1
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 29.637704036966692,
+          "scorer": 3,
+          "speed": 14.596262033470497,
+          "peak_height": 0.3965811734437943,
+          "spin": 3.2142040729522705,
+          "kick_tick": 238
+        },
+        {
+          "tick": 353,
+          "time": 35.4,
+          "team": 0,
+          "score": [
+            2,
+            1
+          ],
+          "own_goal": false,
+          "assist": false,
+          "distance": 27.809939324780142,
+          "scorer": 0,
+          "speed": 12.885948815790986,
+          "peak_height": 0.11,
+          "spin": -8.060376405715942,
+          "kick_tick": 316
+        },
+        {
+          "tick": 998,
+          "time": 99.9,
+          "team": 1,
+          "score": [
+            2,
+            2
+          ],
+          "own_goal": false,
+          "assist": true,
+          "distance": 5.059189498597794,
+          "scorer": 5,
+          "speed": 4.674314090074854,
+          "peak_height": 0.8131711005210877,
+          "spin": 4.755889534950256,
+          "kick_tick": 989
+        }
+      ]
+    }
+  ]
+}

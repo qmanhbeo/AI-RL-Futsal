@@ -1,0 +1,158 @@
+{
+  "teams": [
+    {
+      "path": "/tmp/runs/seed7/stage3/opponents/team0/episode_000000.pt",
+      "sha256": "fd459c44c2da0dd561a79d0b45faa2f1be08760885e967d28637b7e7955b46e4",
+      "episode": 0,
+      "team": 0,
+      "train_seconds": 0.0,
+      "training_matches": 0,
+      "code_version": "3119b5169694"
+    },
+    {
+      "path": "/tmp/runs/seed7/stage3/opponents/team1/episode_000000.pt",
+      "sha256": "5002be218e4e80b230001251627a362ceedcc36c16f97b02f330a636119cd083",
+      "episode": 0,
+      "team": 1,
+      "train_seconds": 0.0,
+      "training_matches": 0,
+      "code_version": "3119b5169694"
+    }
+  ],
+  "matches": 12,
+  "wins": [
+    0,
+    0
+  ],
+  "draws": 12,
+  "mean_goals": [
+    0.0,
+    0.0
+  ],
+  "mean_kicks": [
+    0.0,
+    0.0
+  ],
+  "mean_teammate_transfers": [
+    0.0,
+    0.0
+  ],
+  "mean_turnovers": [
+    0.0,
+    0.0
+  ],
+  "mean_final_stamina": [
+    0.07295597025499362,
+    0.08781852401095179
+  ],
+  "replays": [
+    {
+      "replay": "match_9000.jsonl",
+      "seed": 9000,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9001.jsonl",
+      "seed": 9001,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9002.jsonl",
+      "seed": 9002,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9003.jsonl",
+      "seed": 9003,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9004.jsonl",
+      "seed": 9004,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9005.jsonl",
+      "seed": 9005,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9006.jsonl",
+      "seed": 9006,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9007.jsonl",
+      "seed": 9007,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9008.jsonl",
+      "seed": 9008,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9009.jsonl",
+      "seed": 9009,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9010.jsonl",
+      "seed": 9010,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    },
+    {
+      "replay": "match_9011.jsonl",
+      "seed": 9011,
+      "score": [
+        0,
+        0
+      ],
+      "goals": []
+    }
+  ]
+}
