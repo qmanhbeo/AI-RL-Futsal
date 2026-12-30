@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
+import tempfile
+import time
 from pathlib import Path
 
 import numpy as np
@@ -12,13 +15,44 @@ from .env import FutsalEnv, GameConfig
 from .ppo import ActorCritic, PPOConfig, generalized_advantage_estimate, ppo_update
 
 
-def collect_match(env: FutsalEnv, policies: list[ActorCritic]):
-    """Collect one full self-play match for both independently parameterised teams."""
+def atomic_torch_save(payload: dict, destination: Path) -> None:
+    """Write a checkpoint beside its destination, then atomically replace it."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent)
+    os.close(fd)
+    try:
+        torch.save(payload, temporary)
+        os.replace(temporary, destination)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def append_log_once(path: Path, record: dict) -> None:
+    """Append one episode record, tolerating a crash/restart around the log write."""
+    existing = set()
+    if path.exists():
+        with path.open("r", encoding="utf-8") as stream:
+            for line in stream:
+                try:
+                    existing.add(int(json.loads(line)["episode"]))
+                except (ValueError, KeyError, json.JSONDecodeError):
+                    continue
+    if int(record["episode"]) not in existing:
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+
+
+def collect_match(env: FutsalEnv, policies: list[ActorCritic], ppo_cfg: PPOConfig):
+    """Collect one complete match; incomplete matches are never checkpointed."""
     env.reset()
     obs_history = [[], []]
     action_history = [[], []]
     logp_history = [[], []]
     value_history = [[], []]
+    rewards = np.zeros(2, dtype=np.float32)
     for _ in range(env.config.max_steps):
         team_obs = [env.observe_team(0), env.observe_team(1)]
         team_actions = []
@@ -32,6 +66,8 @@ def collect_match(env: FutsalEnv, policies: list[ActorCritic]):
         _, rewards, terminated, _ = env.step(np.concatenate(team_actions, axis=0))
         if terminated:
             break
+    if not env.done:
+        raise RuntimeError("match ended without a terminal state; refusing to train on partial data")
 
     result = []
     for team in (0, 1):
@@ -42,7 +78,7 @@ def collect_match(env: FutsalEnv, policies: list[ActorCritic]):
         team_rewards = np.zeros_like(values, dtype=np.float32)
         team_rewards[-1, :] = rewards[team]
         advantages, returns = generalized_advantage_estimate(
-            team_rewards, values, PPOConfig.gamma, PPOConfig.gae_lambda
+            team_rewards, values, ppo_cfg.gamma, ppo_cfg.gae_lambda
         )
         result.append({
             "observations": observations.reshape(-1, observations.shape[-1]),
@@ -73,12 +109,17 @@ def train(args: argparse.Namespace) -> None:
     output = Path(args.out)
     output.mkdir(parents=True, exist_ok=True)
     log_path = output / "training.jsonl"
+    checkpoint_path = Path(args.resume) if args.resume else output / "training_state.pt"
     start_episode = 1
-    resume_path = Path(args.resume) if args.resume else output / "training_state.pt"
-    if args.resume:
-        if not resume_path.exists():
-            raise FileNotFoundError(f"resume checkpoint not found: {resume_path}")
-        saved = torch.load(resume_path, map_location="cpu", weights_only=False)
+
+    # Resume automatically from the canonical checkpoint unless --fresh is supplied.
+    should_resume = not args.fresh and checkpoint_path.exists()
+    if should_resume:
+        saved = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+        if saved.get("game_config", {}).get("match_seconds") != args.seconds:
+            raise ValueError("match duration differs from checkpoint; resume with the original --seconds")
+        if int(saved.get("seed", args.seed)) != args.seed:
+            raise ValueError("seed differs from checkpoint; resume with the original --seed")
         for team in (0, 1):
             policies[team].load_state_dict(saved["policies"][team])
             optimizers[team].load_state_dict(saved["optimizers"][team])
@@ -91,74 +132,100 @@ def train(args: argparse.Namespace) -> None:
             torch.set_rng_state(saved["torch_rng_state"])
         if "env_rng_state" in saved:
             env.rng.bit_generator.state = saved["env_rng_state"]
+        print(f"Resumed after episode {start_episode - 1} from {checkpoint_path}", flush=True)
+    elif args.fresh:
+        print("Starting a fresh training run.", flush=True)
 
-    with log_path.open("a", encoding="utf-8") as log:
-        for episode in range(start_episode, start_episode + args.episodes):
-            batches = collect_match(env, policies)
-            metrics = []
-            for team in (0, 1):
-                batch = batches[team]
-                stats = ppo_update(
-                    policies[team], optimizers[team], batch["observations"], batch["actions"],
-                    batch["log_probs"], batch["advantages"], batch["returns"], ppo_cfg,
-                )
-                metrics.append(stats)
-                checkpoint = {
-                    "episode": episode,
-                    "team": team,
-                    "model_state_dict": policies[team].state_dict(),
-                    "optimizer_state_dict": optimizers[team].state_dict(),
-                    "observation_size": env.observation_size,
-                    "action_size": env.ACTION_SIZE,
-                    "game_config": config.__dict__,
-                    "ppo_config": ppo_cfg.__dict__,
-                    "seed": args.seed,
-                }
-                torch.save(checkpoint, output / f"team{team}.pt")
-                if args.snapshot_every > 0 and episode % args.snapshot_every == 0:
-                    snapshot_dir = output / "opponents" / f"team{team}"
-                    snapshot_dir.mkdir(parents=True, exist_ok=True)
-                    torch.save(checkpoint, snapshot_dir / f"episode_{episode:06d}.pt")
-            record = {
+    deadline = time.monotonic() + args.minutes * 60.0 if args.minutes > 0 else None
+    episode = start_episode
+    completed = 0
+    while completed < args.episodes:
+        if deadline is not None and completed > 0 and time.monotonic() >= deadline:
+            break
+
+        batches = collect_match(env, policies, ppo_cfg)
+        metrics = []
+        for team in (0, 1):
+            batch = batches[team]
+            stats = ppo_update(
+                policies[team], optimizers[team], batch["observations"], batch["actions"],
+                batch["log_probs"], batch["advantages"], batch["returns"], ppo_cfg,
+            )
+            metrics.append(stats)
+
+        record = {
+            "episode": episode,
+            "score": batches[0]["score"],
+            "team0_reward": batches[0]["outcome_reward"],
+            "team1_reward": batches[1]["outcome_reward"],
+            "steps": batches[0]["steps"],
+            "team0_update": metrics[0],
+            "team1_update": metrics[1],
+        }
+
+        # One authoritative checkpoint contains both teams and all optimizer/RNG state.
+        state = {
+            "episode": episode,
+            "policies": [policy.state_dict() for policy in policies],
+            "optimizers": [optimizer.state_dict() for optimizer in optimizers],
+            "numpy_rng_state": np.random.get_state(),
+            "python_rng_state": random.getstate(),
+            "torch_rng_state": torch.get_rng_state(),
+            "env_rng_state": env.rng.bit_generator.state,
+            "seed": args.seed,
+            "game_config": config.__dict__,
+            "ppo_config": ppo_cfg.__dict__,
+            "record": record,
+        }
+        atomic_torch_save(state, checkpoint_path)
+
+        # Convenience per-team files and historical snapshots are also atomic.
+        for team in (0, 1):
+            team_checkpoint = {
                 "episode": episode,
-                "score": batches[0]["score"],
-                "team0_reward": batches[0]["outcome_reward"],
-                "team1_reward": batches[1]["outcome_reward"],
-                "steps": batches[0]["steps"],
-                "team0_update": metrics[0],
-                "team1_update": metrics[1],
-            }
-            log.write(json.dumps(record) + "\n")
-            log.flush()
-            torch.save({
-                "episode": episode,
-                "policies": [policy.state_dict() for policy in policies],
-                "optimizers": [optimizer.state_dict() for optimizer in optimizers],
-                "numpy_rng_state": np.random.get_state(),
-                "python_rng_state": random.getstate(),
-                "torch_rng_state": torch.get_rng_state(),
-                "env_rng_state": env.rng.bit_generator.state,
-                "seed": args.seed,
+                "team": team,
+                "model_state_dict": policies[team].state_dict(),
+                "optimizer_state_dict": optimizers[team].state_dict(),
+                "observation_size": env.observation_size,
+                "action_size": env.ACTION_SIZE,
                 "game_config": config.__dict__,
                 "ppo_config": ppo_cfg.__dict__,
-            }, output / "training_state.pt")
-            print(json.dumps(record), flush=True)
+                "seed": args.seed,
+            }
+            atomic_torch_save(team_checkpoint, output / f"team{team}.pt")
+            if args.snapshot_every > 0 and episode % args.snapshot_every == 0:
+                snapshot_dir = output / "opponents" / f"team{team}"
+                atomic_torch_save(team_checkpoint, snapshot_dir / f"episode_{episode:06d}.pt")
+
+        append_log_once(log_path, record)
+        print(json.dumps(record), flush=True)
+        episode += 1
+        completed += 1
+
+    print(json.dumps({
+        "run_completed_episodes": completed,
+        "last_completed_episode": episode - 1,
+        "checkpoint": str(checkpoint_path),
+        "time_budget_minutes": args.minutes,
+    }), flush=True)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train two independent shared-policy futsal teams on CPU.")
-    parser.add_argument("--episodes", type=int, default=100)
+    parser.add_argument("--episodes", type=int, default=100000, help="maximum episodes this invocation may complete")
+    parser.add_argument("--minutes", type=float, default=5.0, help="time budget per invocation; 0 disables the time limit")
     parser.add_argument("--seconds", type=float, default=120.0)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--device", choices=["cpu"], default="cpu")
     parser.add_argument("--out", default="checkpoints/futsal")
-    parser.add_argument("--resume", default=None, help="resume from a training_state.pt checkpoint")
+    parser.add_argument("--resume", default=None, help="optional path to a training_state.pt checkpoint")
+    parser.add_argument("--fresh", action="store_true", help="ignore an existing checkpoint and start over")
     parser.add_argument("--snapshot-every", type=int, default=10, help="save frozen opponent snapshots every N episodes; 0 disables")
     args = parser.parse_args()
-    if args.episodes < 1 or args.seconds <= 0 or args.threads < 1 or args.snapshot_every < 0:
-        parser.error("episodes, seconds, and threads must be positive; snapshot-every cannot be negative")
+    if args.episodes < 1 or args.seconds <= 0 or args.threads < 1 or args.snapshot_every < 0 or args.minutes < 0:
+        parser.error("episodes, seconds, and threads must be positive; minutes and snapshot-every cannot be negative")
     train(args)
 
 
