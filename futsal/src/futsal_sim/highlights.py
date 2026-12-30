@@ -34,7 +34,7 @@ def goal_events(frames: list[dict], config: GameConfig) -> list[dict]:
                     spin=last["spin"],
                     kick_tick=last["tick"],
                 )
-                if len(touches) > 1:
+                if len(touches) > 1 and not event["own_goal"]:
                     event["assist"] = touches[-2]["player"] != last["player"] and touches[-2]["player"] // 3 == team
             events.append(event)
             touches = []

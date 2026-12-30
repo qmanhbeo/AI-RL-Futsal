@@ -24,6 +24,7 @@ TEAMS = {
     "tide": ("TIDE", (52, 142, 240), (18, 66, 150), (("REEF", "cap"), ("SQUALL", "mohawk"), ("BRINE", "band"))),
     "volt": ("VOLT", (250, 202, 40), (168, 112, 0), (("OHM", "cap"), ("ZAP", "mohawk"), ("FUSE", "band"))),
     "grove": ("GROVE", (60, 184, 112), (16, 98, 62), (("BARK", "cap"), ("FERN", "mohawk"), ("MOSS", "band"))),
+    "rookies": ("ROOKIES", (176, 196, 178), (104, 122, 108), (("BARK", "cap"), ("FERN", "mohawk"), ("MOSS", "band"))),
 }
 FONTS = [Path("/usr/share/fonts/truetype/google-fonts/ofl/anton/Anton-Regular.ttf")]  # else Pillow's default
 
@@ -254,10 +255,10 @@ def timeline(header: dict, frames: list[dict], start: float, end: float, speed: 
 
 
 class MatchRenderer:
-    def __init__(self, header: dict, teams: tuple[str, str], caption: str = "", tag: str = "", show_time: bool = True):
+    def __init__(self, header: dict, teams: tuple[str, str], caption: str = "", tag: str = "", note: str = ""):
         self.arena = Arena(header["config"])
         self.teams = [TEAMS[t] for t in teams]
-        self.caption, self.tag, self.show_time = caption, tag, show_time
+        self.caption, self.tag, self.note = caption, tag, note
         self.cam = Camera()
         self.facing = np.array([[1.0, 0]] * 3 + [[-1.0, 0]] * 3)
         self.stride = np.zeros(6)
@@ -384,9 +385,10 @@ class MatchRenderer:
             panel(frame, a, y0, b, y1, PAPER)
             label(frame, str(score), cx + sign * 117, (y0 + y1) / 2, 64, INK)
         panel(frame, cx - 74, y0, cx + 74, y1, INK)
-        if self.show_time:
-            left = max(0, int(np.ceil(self.duration - s["time"] - 1e-6)))
-            label(frame, f"{left // 60}:{left % 60:02d}", cx, (y0 + y1) / 2, 48, PAPER)
+        left = max(0, int(np.ceil(self.duration - s["time"] - 1e-6)))
+        label(frame, f"{left // 60}:{left % 60:02d}", cx, (y0 + y1) / 2, 48, PAPER)
+        if self.note:
+            label(frame, self.note, W - 48, (y0 + y1) / 2, 28, PAPER, "rm", stroke=2)
         if self.tag:
             sprite = text_sprite(self.tag, 44, INK)
             panel(frame, 48, y0, 48 + sprite.shape[1] + 44, y1, (255, 214, 92))
@@ -401,6 +403,23 @@ class MatchRenderer:
             panel(frame, cx - 400 * grow, 116, cx + 400 * grow, 236, team[1])
             if grow == 1:
                 label(frame, f"{team[0]} GOAL", cx, 176, 92, INK if team[0] == "VOLT" else PAPER)
+
+
+def title_card(lines: list[tuple[str, int, tuple]], accent: tuple, age: float, background: np.ndarray | None = None) -> np.ndarray:
+    """Centred lines of (text, size, colour) that rise into place."""
+    if background is None:
+        frame = np.full((H, W, 3), (36, 30, 52), np.uint8)
+    else:
+        frame = (background * 0.28).astype(np.uint8)
+    total = sum(size * 1.3 for _, size, _ in lines)
+    y = H / 2 - total / 2
+    panel(frame, 0, 0, W * min(1.0, age / 0.35), 18, accent)
+    for i, (text, size, colour) in enumerate(lines):
+        ease = 1 - (1 - np.clip((age - 0.12 * i) / 0.3, 0, 1)) ** 3
+        if ease > 0:
+            label(frame, text, W / 2, y + size * 0.65 + 40 * (1 - ease), size, colour, alpha=float(ease))
+        y += size * 1.3
+    return frame
 
 
 class VideoWriter:

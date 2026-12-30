@@ -23,23 +23,18 @@ The current environment is a deliberately compact baseline. It does not yet mode
 
 The test suite covers environment physics and rewards, PPO updates, fresh-run isolation, missing explicit resume checkpoints, log idempotency/recovery, and deterministic equivalence between uninterrupted and split/resumed training.
 
-## Stage 3 — establish evidence of learning (next)
+## Stage 3 — evidence of learning (first experiment done)
 
-- Benchmark CPU throughput and choose a practical experiment duration.
-- Train in short, checkpoint-safe sessions while preserving run metadata and logs.
-- Evaluate current policies against frozen historical checkpoints on fixed, recorded seeds, not only against the current self-play opponent.
-- Track outcomes, goal rates, pass-like transfers, spacing, turnovers, stamina and action distributions as diagnostics only; none enter the reward.
-- Compare multiple checkpoints and retain reproducible match trajectories for later inspection.
-- Diagnose whether apparent gains are robust or are merely exploitation of a particular opponent or simulator weakness.
+See [EXPERIMENT_01.md](EXPERIMENT_01.md). Open questions:
 
-Training loss, a successful smoke test, or a visually plausible match is not evidence of learned football skill. A claimed behaviour must be reproducible from an identified checkpoint in a recorded match and assessed against frozen opponents.
+- Does longer training produce a goalkeeper, or does the physics make one pointless?
+- Are team-mates' consecutive kicks deliberate passes?
+- Do Ember's and Tide's different shapes recur across more seeds?
 
-## Stage 4 — competition and replay production (not implemented)
+## Stage 4 — competition and video (first version done)
 
-- Historical-opponent pools and evaluation tournaments.
-- More complete futsal rules and goalkeeper handling where justified by observed limitations.
-- Lightweight replay renderer driven only by recorded simulator trajectories.
-- Curated video production showing actual checkpoint-linked behaviour, including failures as well as successful play.
+- Done: past-opponent pool, tournament runner, highlight search, renderer, match audio, first video cut.
+- Next: a stronger final act, commentary, and more varied camera work.
 
 ## Explicit non-goals for the zero-budget MVP
 
