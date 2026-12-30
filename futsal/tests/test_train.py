@@ -9,10 +9,11 @@ import pytest
 import torch
 
 import futsal_sim.train as train_module
+from futsal_sim.ppo import PPOConfig, TeamPolicy
 from futsal_sim.train import append_log_once, atomic_torch_save, reconcile_log, train
 
 
-def make_args(out: Path, *, episodes: int = 1, fresh: bool = True, snapshot_every: int = 0) -> Namespace:
+def make_args(out: Path, *, episodes: int = 1, fresh: bool = True, snapshot_every: int = 0, networks: int = 1) -> Namespace:
     return Namespace(
         device="cpu",
         seed=19,
@@ -31,6 +32,9 @@ def make_args(out: Path, *, episodes: int = 1, fresh: bool = True, snapshot_ever
         random_start=True,
         chance_fraction=0.5,
         hidden_size=16,
+        networks=networks,
+        min_log_std=-1.6,
+        gamma=0.995,
         minibatch_size=32,
         entropy_coefficient=0.001,
     )
@@ -164,13 +168,14 @@ def test_explicit_missing_resume_checkpoint_fails(tmp_path):
         train(args)
 
 
-def test_split_resume_matches_uninterrupted_training(tmp_path):
+@pytest.mark.parametrize("networks", [1, 3])
+def test_split_resume_matches_uninterrupted_training(tmp_path, networks):
     uninterrupted = tmp_path / "uninterrupted"
     split = tmp_path / "split"
 
-    train(make_args(uninterrupted, episodes=3, snapshot_every=1))
-    train(make_args(split, episodes=1, snapshot_every=1))
-    resumed = make_args(split, episodes=2, fresh=False, snapshot_every=1)
+    train(make_args(uninterrupted, episodes=3, snapshot_every=1, networks=networks))
+    train(make_args(split, episodes=1, snapshot_every=1, networks=networks))
+    resumed = make_args(split, episodes=2, fresh=False, snapshot_every=1, networks=networks)
     resumed.resume = str(split / "training_state.pt")
     train(resumed)
 
@@ -182,13 +187,11 @@ def test_split_resume_matches_uninterrupted_training(tmp_path):
     for team in (0, 1):
         for key, tensor in full_state["policies"][team].items():
             assert torch.equal(tensor, resumed_state["policies"][team][key])
-        for key, value in full_state["optimizers"][team]["state"].items():
-            for state_key, state_value in value.items():
-                other = resumed_state["optimizers"][team]["state"][key][state_key]
-                if isinstance(state_value, torch.Tensor):
-                    assert torch.equal(state_value, other)
-                else:
-                    assert state_value == other
+        assert len(full_state["optimizers"][team]) == networks
+        for full, resumed_part in zip(full_state["optimizers"][team], resumed_state["optimizers"][team]):
+            for key, value in full["state"].items():
+                for state_key, state_value in value.items():
+                    assert torch.equal(torch.as_tensor(state_value), torch.as_tensor(resumed_part["state"][key][state_key]))
     assert np.array_equal(full_state["numpy_rng_state"][1], resumed_state["numpy_rng_state"][1])
     assert torch.equal(full_state["torch_rng_state"], resumed_state["torch_rng_state"])
 
@@ -208,3 +211,26 @@ def test_branching_may_change_match_format_but_not_physics(tmp_path):
     args.hidden_size, args.out = 8, str(tmp_path / "c")
     with pytest.raises(ValueError, match="hidden_size"):
         train(args)
+
+
+def test_separate_networks_learn_only_from_their_own_player():
+    policy = TeamPolicy(47, 7, 16, networks=3)
+    optimizers = [torch.optim.Adam(net.parameters(), lr=1e-2) for net in policy.players]
+    rng = np.random.default_rng(0)
+    observations = rng.normal(size=(20, 3, 47)).astype(np.float32)
+    actions, log_probs, _ = policy.act(observations)
+    assert actions.shape == (20, 3, 7)
+    batch = {"observations": observations[:, 1], "actions": actions[:, 1], "log_probs": log_probs[:, 1],
+             "advantages": rng.normal(size=20), "returns": rng.normal(size=20), "players": np.ones(20, dtype=int)}
+    before = [[p.detach().clone() for p in net.parameters()] for net in policy.players]
+    filler = {key: np.concatenate([np.zeros_like(value[:1]), value, np.zeros_like(value[:1])]) for key, value in batch.items()}
+    filler["players"] = np.array([0, *batch["players"], 2])
+    order = []
+    original = train_module.ppo_update
+    train_module.ppo_update = lambda net, opt, obs, *rest: order.append(len(obs)) or original(net, opt, obs, *rest)
+    try:
+        train_module.update_team(policy, optimizers, filler, PPOConfig(minibatch_size=30))
+    finally:
+        train_module.ppo_update = original
+    assert order == [1, 20, 1]
+    assert any(not torch.equal(a, b) for a, b in zip(before[1], policy.players[1].parameters()))

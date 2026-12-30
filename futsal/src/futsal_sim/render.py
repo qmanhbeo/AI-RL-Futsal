@@ -24,6 +24,9 @@ TEAMS = {
     "tide": ("TIDE", (52, 142, 240), (18, 66, 150), (("REEF", "cap"), ("SQUALL", "mohawk"), ("BRINE", "band"))),
     "volt": ("VOLT", (250, 202, 40), (168, 112, 0), (("OHM", "cap"), ("ZAP", "mohawk"), ("FUSE", "band"))),
     "grove": ("GROVE", (60, 184, 112), (16, 98, 62), (("BARK", "cap"), ("FERN", "mohawk"), ("MOSS", "band"))),
+    # Placeholders: names wait until each player's style is known.
+    "blue": ("BLUE", (52, 142, 240), (18, 66, 150), (("BLUE 1", "cap"), ("BLUE 2", "mohawk"), ("BLUE 3", "band"))),
+    "red": ("RED", (244, 84, 60), (150, 34, 30), (("RED 1", "cap"), ("RED 2", "mohawk"), ("RED 3", "band"))),
     "rookies": ("ROOKIES", (176, 196, 178), (104, 122, 108), (("BARK", "cap"), ("FERN", "mohawk"), ("MOSS", "band"))),
 }
 FONTS = [Path("/usr/share/fonts/truetype/google-fonts/ofl/anton/Anton-Regular.ttf")]  # else Pillow's default

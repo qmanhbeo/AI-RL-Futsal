@@ -8,14 +8,14 @@ import shutil
 import subprocess
 import tempfile
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import numpy as np
 import torch
 
 from .env import BatchFutsalEnv, GameConfig
-from .ppo import ActorCritic, PPOConfig, generalized_advantage_estimate, load_policy, ppo_update
+from .ppo import PPOConfig, TeamPolicy, generalized_advantage_estimate, load_policy, ppo_update
 
 
 def code_version() -> str | None:
@@ -118,7 +118,7 @@ def export_team_checkpoints(output: Path, state: dict, env: BatchFutsalEnv, snap
             "optimizer_state_dict": state["optimizers"][team],
             "observation_size": env.OBSERVATION_SIZE,
             "action_size": env.ACTION_SIZE,
-            "hidden_size": state["train_config"]["hidden_size"],
+            **{key: state["train_config"][key] for key in ("hidden_size", "networks", "min_log_std")},
             "game_config": state["game_config"],
             "ppo_config": state["ppo_config"],
             "seed": state["seed"],
@@ -138,8 +138,8 @@ def historical_snapshots(output: Path, team: int, before: int) -> list[Path]:
 
 def collect_matches(
     env: BatchFutsalEnv,
-    policies: list[ActorCritic],
-    frozen: list[ActorCritic | None],
+    policies: list[TeamPolicy],
+    frozen: list[TeamPolicy | None],
     historical_matches: int,
     ppo_cfg: PPOConfig,
 ) -> tuple[list[dict], dict]:
@@ -192,6 +192,7 @@ def collect_matches(
             "log_probs": data["logp"][use].reshape(-1),
             "advantages": advantages.reshape(values.shape)[use].reshape(-1),
             "returns": returns.reshape(values.shape)[use].reshape(-1),
+            "players": np.tile(np.arange(3), int(use.sum())),
         })
     result = np.sign(env.score[:, 0] - env.score[:, 1])
     live = controls.all(axis=0)
@@ -213,6 +214,26 @@ def collect_matches(
     return batches, metrics
 
 
+def update_team(policy: TeamPolicy, optimizers: list[torch.optim.Optimizer], batch: dict, config: PPOConfig) -> dict:
+    """Update each network on its own players' samples only.
+
+    Minibatches shrink with the number of networks, so a network takes the same
+    number of gradient steps whether it controls one player or three.
+    """
+    nets = len(policy.players)
+    config = replace(config, minibatch_size=max(1, config.minibatch_size // nets))
+    stats = []
+    for i, (net, optimizer) in enumerate(zip(policy.players, optimizers)):
+        mine = batch["players"] % nets == i
+        stats.append(ppo_update(net, optimizer, *(batch[key][mine] for key in (
+            "observations", "actions", "log_probs", "advantages", "returns")), config))
+    combined = {key: float(np.mean([s[key] for s in stats])) for key in stats[0]}
+    combined["samples"] = float(len(batch["players"]))
+    if nets > 1:
+        combined["player_entropy"] = [s["entropy"] for s in stats]
+    return combined
+
+
 def train(args: argparse.Namespace) -> None:
     if args.device != "cpu":
         raise ValueError("This zero-budget baseline is CPU-only; GPU execution is intentionally disabled.")
@@ -227,11 +248,13 @@ def train(args: argparse.Namespace) -> None:
     env = BatchFutsalEnv(args.matches_per_update, config)
     version = code_version()
     historical_matches = int(args.matches_per_update * args.historical_fraction / 2)
-    policies = [ActorCritic(env.OBSERVATION_SIZE, env.ACTION_SIZE, args.hidden_size) for _ in range(2)]
-    optimizers = [torch.optim.Adam(policy.parameters(), lr=args.learning_rate) for policy in policies]
+    policies = [TeamPolicy(env.OBSERVATION_SIZE, env.ACTION_SIZE, args.hidden_size, args.networks, args.min_log_std)
+                for _ in range(2)]
+    optimizers = [[torch.optim.Adam(net.parameters(), lr=args.learning_rate) for net in policy.players]
+                  for policy in policies]
     ppo_cfg = PPOConfig(learning_rate=args.learning_rate, minibatch_size=args.minibatch_size,
-                        entropy_coefficient=args.entropy_coefficient)
-    train_config = {"hidden_size": args.hidden_size, "matches_per_update": args.matches_per_update, "historical_fraction": args.historical_fraction,
+                        entropy_coefficient=args.entropy_coefficient, gamma=args.gamma)
+    train_config = {"hidden_size": args.hidden_size, "networks": args.networks, "min_log_std": args.min_log_std, "matches_per_update": args.matches_per_update, "historical_fraction": args.historical_fraction,
                     "snapshot_every": args.snapshot_every}
     output = Path(args.out)
     output.mkdir(parents=True, exist_ok=True)
@@ -267,7 +290,7 @@ def train(args: argparse.Namespace) -> None:
         return {
             "episode": episode,
             "policies": [policy.state_dict() for policy in policies],
-            "optimizers": [optimizer.state_dict() for optimizer in optimizers],
+            "optimizers": [[optimizer.state_dict() for optimizer in team] for team in optimizers],
             "numpy_rng_state": np.random.get_state(),
             "python_rng_state": random.getstate(),
             "torch_rng_state": torch.get_rng_state(),
@@ -292,11 +315,13 @@ def train(args: argparse.Namespace) -> None:
         if "env_rng_states" not in saved:
             raise ValueError("checkpoint predates the batched simulator and its physics fixes; start a new run")
         check_config_matches(saved["train_config"], train_config, "training configuration",
-                             set(train_config) - {"hidden_size"} if branching else frozenset())
-        check_config_matches(saved.get("ppo_config", {}), asdict(ppo_cfg), "PPO configuration")
+                             set(train_config) - {"hidden_size", "networks", "min_log_std"} if branching else frozenset())
+        check_config_matches(saved.get("ppo_config", {}), asdict(ppo_cfg), "PPO configuration",
+                             {"gamma"} if branching else frozenset())
         for team in (0, 1):
             policies[team].load_state_dict(saved["policies"][team])
-            optimizers[team].load_state_dict(saved["optimizers"][team])
+            for optimizer, optimizer_state in zip(optimizers[team], saved["optimizers"][team], strict=True):
+                optimizer.load_state_dict(optimizer_state)
         start_episode = int(saved["episode"]) + 1
         np.random.set_state(saved["numpy_rng_state"])
         random.setstate(saved["python_rng_state"])
@@ -337,7 +362,7 @@ def train(args: argparse.Namespace) -> None:
         started = time.monotonic()
         # Opponents are drawn from every saved stage, so a team cannot win by
         # exploiting only its current rival. The files on disk are authoritative.
-        frozen: list[ActorCritic | None] = [None, None]
+        frozen: list[TeamPolicy | None] = [None, None]
         pool = [historical_snapshots(output, team, episode) for team in (0, 1)]
         past = historical_matches if all(pool) else 0
         opponents = []
@@ -348,10 +373,7 @@ def train(args: argparse.Namespace) -> None:
                 opponents.append(int(path.stem.split("_")[1]))
         batches, metrics = collect_matches(env, policies, frozen, past, ppo_cfg)
         updates = [
-            ppo_update(
-                policies[team], optimizers[team], batches[team]["observations"], batches[team]["actions"],
-                batches[team]["log_probs"], batches[team]["advantages"], batches[team]["returns"], ppo_cfg,
-            )
+            update_team(policies[team], optimizers[team], batches[team], ppo_cfg)
             for team in (0, 1)
         ]
         matches += env.n
@@ -396,6 +418,10 @@ def main() -> None:
     parser.add_argument("--random-start", action="store_true", help="start training matches from random positions")
     parser.add_argument("--chance-fraction", type=float, default=0.0,
                         help="share of random starts with a player on the ball near the goal they attack")
+    parser.add_argument("--networks", type=int, choices=[1, 3], default=1,
+                        help="networks per team: 1 shared by its players, or 3 for one each")
+    parser.add_argument("--min-log-std", type=float, default=-3.0, help="floor on action randomness")
+    parser.add_argument("--gamma", type=float, default=0.995, help="discount per 0.1 s step")
     parser.add_argument("--hidden-size", type=int, default=64)
     parser.add_argument("--minibatch-size", type=int, default=4096)
     parser.add_argument("--entropy-coefficient", type=float, default=0.001)

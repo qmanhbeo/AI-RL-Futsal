@@ -7,13 +7,13 @@ from futsal_sim.env import BatchFutsalEnv, GameConfig
 from futsal_sim.evaluate import play_matches
 from futsal_sim.highlights import goal_events
 from futsal_sim.match import write_replay
-from futsal_sim.ppo import ActorCritic
+from futsal_sim.ppo import TeamPolicy
 
 
 def policies():
     import torch
     torch.manual_seed(0)
-    return [ActorCritic(BatchFutsalEnv.OBSERVATION_SIZE) for _ in range(2)]
+    return [TeamPolicy(BatchFutsalEnv.OBSERVATION_SIZE) for _ in range(2)]
 
 
 def test_same_arguments_replay_the_same_match():

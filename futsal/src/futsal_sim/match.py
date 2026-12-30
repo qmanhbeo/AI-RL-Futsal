@@ -10,7 +10,7 @@ import torch
 
 from .env import BatchFutsalEnv, GameConfig
 from .evaluate import play_matches
-from .ppo import ActorCritic, load_policy
+from .ppo import TeamPolicy, load_policy
 
 
 def checkpoint_identity(path: str | None) -> dict:
@@ -45,7 +45,7 @@ def main() -> None:
     args = parser.parse_args()
     torch.manual_seed(args.seed)
     paths = [args.team0, args.team1]
-    policies = [load_policy(path) if path else ActorCritic(BatchFutsalEnv.OBSERVATION_SIZE) for path in paths]
+    policies = [load_policy(path) if path else TeamPolicy(BatchFutsalEnv.OBSERVATION_SIZE) for path in paths]
     config = GameConfig(match_seconds=args.seconds)
     env, _, frames = play_matches(policies, [args.seed], config, args.deterministic, record=True)
     write_replay(args.out, frames[0], config, args.seed, [checkpoint_identity(path) for path in paths],

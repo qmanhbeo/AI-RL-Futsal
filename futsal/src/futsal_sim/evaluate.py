@@ -9,11 +9,11 @@ import numpy as np
 import torch
 
 from .env import BatchFutsalEnv, GameConfig
-from .ppo import ActorCritic, load_policy
+from .ppo import TeamPolicy, load_policy
 
 
 def play_matches(
-    policies: Sequence[ActorCritic],
+    policies: Sequence[TeamPolicy],
     seeds: Sequence[int],
     config: GameConfig,
     deterministic: bool = False,
