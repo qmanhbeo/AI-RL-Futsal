@@ -6,6 +6,7 @@ import os
 import random
 import tempfile
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
@@ -21,37 +22,94 @@ def atomic_torch_save(payload: dict, destination: Path) -> None:
     fd, temporary = tempfile.mkstemp(prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent)
     os.close(fd)
     try:
-        torch.save(payload, temporary)
+        with open(temporary, "wb") as stream:
+            torch.save(payload, stream)
+            # Without this, a power loss can leave the renamed file empty.
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(temporary, destination)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
 
 
+def _drop_torn_tail(path: Path) -> None:
+    """Remove a final JSONL fragment that was cut off before its newline."""
+    with path.open("r+b") as stream:
+        content = stream.read()
+        if content and not content.endswith(b"\n"):
+            stream.truncate(content.rfind(b"\n") + 1)
+
+
+def _record_episode(line: str) -> int | None:
+    try:
+        return int(json.loads(line)["episode"])
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
 def append_log_once(path: Path, record: dict) -> None:
-    """Append one episode record and discard a torn final JSONL write on recovery."""
-    existing = set()
+    """Append one episode record unless that episode is already logged."""
+    existing: set[int | None] = set()
     if path.exists():
-        # A process can die midway through an append, leaving a final fragment
-        # without its newline. Remove that fragment before appending, otherwise
-        # the next valid JSON object would be concatenated onto the corrupt line.
-        with path.open("r+b") as stream:
-            content = stream.read()
-            if content and not content.endswith(b"\\n"):
-                last_newline = content.rfind(b"\\n")
-                stream.seek(last_newline + 1)
-                stream.truncate()
+        _drop_torn_tail(path)
         with path.open("r", encoding="utf-8") as stream:
-            for line in stream:
-                try:
-                    existing.add(int(json.loads(line)["episode"]))
-                except (ValueError, KeyError, json.JSONDecodeError):
-                    continue
+            existing = {_record_episode(line) for line in stream}
     if int(record["episode"]) not in existing:
         with path.open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(record) + "\n")
             stream.flush()
             os.fsync(stream.fileno())
+
+
+def reconcile_log(path: Path, record: dict) -> None:
+    """Make the log agree with the authoritative checkpoint's last record.
+
+    A missing record is appended. Records from episodes after the checkpoint
+    (for example when an older checkpoint was restored from a backup) are moved
+    to a sidecar file: left in place, they would suppress the retrained episodes.
+    """
+    if path.exists():
+        _drop_torn_tail(path)
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        ahead = [line for line in lines if (_record_episode(line) or 0) > int(record["episode"])]
+        if ahead:
+            with path.with_name(path.stem + ".discarded.jsonl").open("a", encoding="utf-8") as stream:
+                stream.writelines(ahead)
+                stream.flush()
+                os.fsync(stream.fileno())
+            temporary = path.with_name(path.name + ".tmp")
+            temporary.write_text("".join(line for line in lines if line not in ahead), encoding="utf-8")
+            os.replace(temporary, path)
+    append_log_once(path, record)
+
+
+def check_config_matches(saved: dict, current: dict, label: str) -> None:
+    """Refuse to continue a run under different physics or hyperparameters."""
+    changed = {key: (saved[key], current[key]) for key in saved.keys() & current.keys() if saved[key] != current[key]}
+    if changed:
+        details = ", ".join(f"{key}: checkpoint={old!r}, now={new!r}" for key, (old, new) in sorted(changed.items()))
+        raise ValueError(f"{label} differs from checkpoint; resume with the original settings ({details})")
+
+
+def export_team_checkpoints(output: Path, state: dict, env: FutsalEnv, snapshot_every: int) -> None:
+    """Write per-team files and any due historical snapshot from a full state."""
+    episode = state["episode"]
+    for team in (0, 1):
+        team_checkpoint = {
+            "episode": episode,
+            "team": team,
+            "model_state_dict": state["policies"][team],
+            "optimizer_state_dict": state["optimizers"][team],
+            "observation_size": env.observation_size,
+            "action_size": env.ACTION_SIZE,
+            "game_config": state["game_config"],
+            "ppo_config": state["ppo_config"],
+            "seed": state["seed"],
+        }
+        atomic_torch_save(team_checkpoint, output / f"team{team}.pt")
+        if snapshot_every > 0 and episode % snapshot_every == 0:
+            atomic_torch_save(team_checkpoint, output / "opponents" / f"team{team}" / f"episode_{episode:06d}.pt")
 
 
 def collect_match(env: FutsalEnv, policies: list[ActorCritic], ppo_cfg: PPOConfig):
@@ -118,49 +176,75 @@ def train(args: argparse.Namespace) -> None:
     output = Path(args.out)
     output.mkdir(parents=True, exist_ok=True)
     log_path = output / "training.jsonl"
-    checkpoint_path = Path(args.resume) if args.resume else output / "training_state.pt"
+    checkpoint_path = output / "training_state.pt"
+    source_path = Path(args.resume) if args.resume else checkpoint_path
     start_episode = 1
 
-    # Explicit resume paths must exist; --fresh must not silently mix a new run
-    # into an old run directory and its episode-numbered log/snapshots.
-    if args.resume and not checkpoint_path.exists():
-        raise FileNotFoundError(f"requested resume checkpoint does not exist: {checkpoint_path}")
+    if args.fresh and args.resume:
+        raise ValueError("--fresh and --resume contradict each other; choose one")
+    if args.resume and not source_path.exists():
+        raise FileNotFoundError(f"requested resume checkpoint does not exist: {source_path}")
     if args.fresh and checkpoint_path.exists():
         raise FileExistsError(
             f"{checkpoint_path} already exists; choose a new --out directory for a fresh run "
             "so old logs and snapshots remain intact."
         )
+    # Branching from another run's checkpoint writes only to --out. The source
+    # is never overwritten, and an existing run in --out is never replaced.
+    branching = source_path.resolve() != checkpoint_path.resolve()
+    if branching and checkpoint_path.exists():
+        raise FileExistsError(f"{checkpoint_path} already exists; choose a new --out directory to branch into")
+    if not checkpoint_path.exists() and (log_path.exists() or (output / "opponents").exists()):
+        raise FileExistsError(
+            f"{output} holds a log or snapshots but no training_state.pt; restore the checkpoint "
+            "or choose a new --out directory instead of mixing two runs."
+        )
+
+    def snapshot_state(episode: int, record: dict | None) -> dict:
+        # One authoritative checkpoint contains both teams and all optimizer/RNG state.
+        return {
+            "episode": episode,
+            "policies": [policy.state_dict() for policy in policies],
+            "optimizers": [optimizer.state_dict() for optimizer in optimizers],
+            "numpy_rng_state": np.random.get_state(),
+            "python_rng_state": random.getstate(),
+            "torch_rng_state": torch.get_rng_state(),
+            "env_rng_state": env.rng.bit_generator.state,
+            "seed": args.seed,
+            "game_config": asdict(config),
+            "ppo_config": asdict(ppo_cfg),
+            "record": record,
+        }
 
     # Resume automatically from the canonical checkpoint unless --fresh is supplied.
-    should_resume = not args.fresh and checkpoint_path.exists()
-    if should_resume:
-        saved = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
-        if saved.get("game_config", {}).get("match_seconds") != args.seconds:
-            raise ValueError("match duration differs from checkpoint; resume with the original --seconds")
+    if source_path.exists():
+        saved = torch.load(source_path, map_location="cpu", weights_only=False)
         if int(saved.get("seed", args.seed)) != args.seed:
             raise ValueError("seed differs from checkpoint; resume with the original --seed")
-        saved_ppo = saved.get("ppo_config", {})
-        if saved_ppo and float(saved_ppo.get("learning_rate", args.learning_rate)) != float(args.learning_rate):
-            raise ValueError("learning rate differs from checkpoint; resume with the original --learning-rate")
+        check_config_matches(saved.get("game_config", {}), asdict(config), "game configuration")
+        check_config_matches(saved.get("ppo_config", {}), asdict(ppo_cfg), "PPO configuration")
         for team in (0, 1):
             policies[team].load_state_dict(saved["policies"][team])
             optimizers[team].load_state_dict(saved["optimizers"][team])
         start_episode = int(saved["episode"]) + 1
-        if "numpy_rng_state" in saved:
-            np.random.set_state(saved["numpy_rng_state"])
-        if "python_rng_state" in saved:
-            random.setstate(saved["python_rng_state"])
-        if "torch_rng_state" in saved:
-            torch.set_rng_state(saved["torch_rng_state"])
-        if "env_rng_state" in saved:
-            env.rng.bit_generator.state = saved["env_rng_state"]
-        # Reconcile the log from the authoritative checkpoint. This repairs the
-        # narrow crash window after checkpoint replacement but before JSONL append.
+        np.random.set_state(saved["numpy_rng_state"])
+        random.setstate(saved["python_rng_state"])
+        torch.set_rng_state(saved["torch_rng_state"])
+        env.rng.bit_generator.state = saved["env_rng_state"]
+        if branching:
+            atomic_torch_save(saved, checkpoint_path)
+        # The checkpoint is written first, so a crash can leave the log or the
+        # exported team files and snapshots one episode behind. Repair them.
         if saved.get("record"):
-            append_log_once(log_path, saved["record"])
-        print(f"Resumed after episode {start_episode - 1} from {checkpoint_path}", flush=True)
-    elif args.fresh:
-        print("Starting a fresh training run.", flush=True)
+            reconcile_log(log_path, saved["record"])
+        export_team_checkpoints(output, saved, env, args.snapshot_every)
+        print(f"Resumed after episode {start_episode - 1} from {source_path}", flush=True)
+    else:
+        # Keep the untrained policies: they are the baseline for any claim of improvement.
+        initial = snapshot_state(0, None)
+        atomic_torch_save(initial, checkpoint_path)
+        export_team_checkpoints(output, initial, env, args.snapshot_every)
+        print("Starting a new training run.", flush=True)
 
     deadline = time.monotonic() + args.minutes * 60.0 if args.minutes > 0 else None
     episode = start_episode
@@ -189,40 +273,9 @@ def train(args: argparse.Namespace) -> None:
             "team1_update": metrics[1],
         }
 
-        # One authoritative checkpoint contains both teams and all optimizer/RNG state.
-        state = {
-            "episode": episode,
-            "policies": [policy.state_dict() for policy in policies],
-            "optimizers": [optimizer.state_dict() for optimizer in optimizers],
-            "numpy_rng_state": np.random.get_state(),
-            "python_rng_state": random.getstate(),
-            "torch_rng_state": torch.get_rng_state(),
-            "env_rng_state": env.rng.bit_generator.state,
-            "seed": args.seed,
-            "game_config": config.__dict__,
-            "ppo_config": ppo_cfg.__dict__,
-            "record": record,
-        }
+        state = snapshot_state(episode, record)
         atomic_torch_save(state, checkpoint_path)
-
-        # Convenience per-team files and historical snapshots are also atomic.
-        for team in (0, 1):
-            team_checkpoint = {
-                "episode": episode,
-                "team": team,
-                "model_state_dict": policies[team].state_dict(),
-                "optimizer_state_dict": optimizers[team].state_dict(),
-                "observation_size": env.observation_size,
-                "action_size": env.ACTION_SIZE,
-                "game_config": config.__dict__,
-                "ppo_config": ppo_cfg.__dict__,
-                "seed": args.seed,
-            }
-            atomic_torch_save(team_checkpoint, output / f"team{team}.pt")
-            if args.snapshot_every > 0 and episode % args.snapshot_every == 0:
-                snapshot_dir = output / "opponents" / f"team{team}"
-                atomic_torch_save(team_checkpoint, snapshot_dir / f"episode_{episode:06d}.pt")
-
+        export_team_checkpoints(output, state, env, args.snapshot_every)
         append_log_once(log_path, record)
         print(json.dumps(record), flush=True)
         episode += 1
@@ -246,8 +299,8 @@ def main() -> None:
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--device", choices=["cpu"], default="cpu")
     parser.add_argument("--out", default="checkpoints/futsal")
-    parser.add_argument("--resume", default=None, help="optional path to a training_state.pt checkpoint")
-    parser.add_argument("--fresh", action="store_true", help="ignore an existing checkpoint and start over")
+    parser.add_argument("--resume", default=None, help="training_state.pt to continue from; if outside --out, branches into --out")
+    parser.add_argument("--fresh", action="store_true", help="require a new run; fails if --out already holds one")
     parser.add_argument("--snapshot-every", type=int, default=10, help="save frozen opponent snapshots every N episodes; 0 disables")
     args = parser.parse_args()
     if args.episodes < 1 or args.seconds <= 0 or args.threads < 1 or args.snapshot_every < 0 or args.minutes < 0:

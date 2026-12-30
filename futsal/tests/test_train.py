@@ -8,10 +8,11 @@ import numpy as np
 import pytest
 import torch
 
-from futsal_sim.train import append_log_once, atomic_torch_save, train
+import futsal_sim.train as train_module
+from futsal_sim.train import append_log_once, atomic_torch_save, reconcile_log, train
 
 
-def make_args(out: Path, *, episodes: int = 1, fresh: bool = True) -> Namespace:
+def make_args(out: Path, *, episodes: int = 1, fresh: bool = True, snapshot_every: int = 0) -> Namespace:
     return Namespace(
         device="cpu",
         seed=19,
@@ -23,8 +24,13 @@ def make_args(out: Path, *, episodes: int = 1, fresh: bool = True) -> Namespace:
         learning_rate=3e-4,
         minutes=0.0,
         episodes=episodes,
-        snapshot_every=0,
+        snapshot_every=snapshot_every,
     )
+
+
+def read_log(path: Path) -> list[dict]:
+    # Strict on purpose: any damaged line must fail the test.
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 def test_atomic_checkpoint_replaces_destination_and_leaves_no_temp_file(tmp_path):
@@ -49,11 +55,83 @@ def test_log_append_is_idempotent_and_repairs_missing_checkpoint_record(tmp_path
     append_log_once(log_path, second)
     append_log_once(log_path, second)
 
-    records = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()
-               if line.strip().startswith("{") and line.rstrip().endswith("}")]
-    assert records == [first, second]
-    assert log_path.read_text(encoding="utf-8").count('"episode": 1') == 1
-    assert log_path.read_text(encoding="utf-8").count('"episode": 2') == 1
+    assert read_log(log_path) == [first, second]
+
+
+def test_repeated_resume_keeps_every_earlier_log_record(tmp_path):
+    out = tmp_path / "run"
+    train(make_args(out))
+    for _ in range(3):
+        train(make_args(out, fresh=False))
+    assert [record["episode"] for record in read_log(out / "training.jsonl")] == [1, 2, 3, 4]
+
+
+def test_reconcile_moves_records_newer_than_checkpoint_to_sidecar(tmp_path):
+    log_path = tmp_path / "training.jsonl"
+    records = [{"episode": n, "score": [0, 0]} for n in (1, 2, 3)]
+    for record in records:
+        append_log_once(log_path, record)
+    reconcile_log(log_path, records[1])
+    assert read_log(log_path) == records[:2]
+    assert read_log(tmp_path / "training.discarded.jsonl") == records[2:]
+
+
+@pytest.mark.parametrize("crash_in", ["export_team_checkpoints", "append_log_once"])
+def test_crash_after_checkpoint_recovers_to_uninterrupted_result(tmp_path, monkeypatch, crash_in):
+    """Die just after episode 2's checkpoint, before its exports or its log line."""
+    reference, crashed = tmp_path / "reference", tmp_path / "crashed"
+    train(make_args(reference, episodes=3, snapshot_every=1))
+    train(make_args(crashed, snapshot_every=1))
+
+    real, calls = getattr(train_module, crash_in), []
+
+    def dies_on_second_call(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:  # the first call is the resume-time repair
+            raise RuntimeError("simulated crash")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(train_module, crash_in, dies_on_second_call)
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        train(make_args(crashed, fresh=False, snapshot_every=1))
+    monkeypatch.undo()
+    train(make_args(crashed, fresh=False, snapshot_every=1))
+
+    assert read_log(crashed / "training.jsonl") == read_log(reference / "training.jsonl")
+    snapshots = sorted(path.relative_to(reference) for path in reference.glob("opponents/*/*.pt"))
+    assert len(snapshots) == 8  # episodes 0-3 for two teams
+    for name in snapshots:
+        expected = torch.load(reference / name, weights_only=False)["model_state_dict"]
+        actual = torch.load(crashed / name, weights_only=False)["model_state_dict"]
+        assert all(torch.equal(expected[key], actual[key]) for key in expected)
+
+
+def test_branching_leaves_source_run_untouched(tmp_path):
+    source, branch = tmp_path / "source", tmp_path / "branch"
+    train(make_args(source))
+    before = {path: path.read_bytes() for path in source.rglob("*") if path.is_file()}
+    args = make_args(branch, fresh=False)
+    args.resume = str(source / "training_state.pt")
+    train(args)
+    assert {path: path.read_bytes() for path in source.rglob("*") if path.is_file()} == before
+    assert torch.load(branch / "training_state.pt", weights_only=False)["episode"] == 2
+    with pytest.raises(FileExistsError, match="branch into"):
+        train(args)
+
+
+@pytest.mark.parametrize("fresh", [True, False])
+def test_orphaned_log_is_not_mixed_into_a_new_run(tmp_path, fresh):
+    append_log_once(tmp_path / "training.jsonl", {"episode": 1})
+    with pytest.raises(FileExistsError, match="no training_state.pt"):
+        train(make_args(tmp_path, fresh=fresh))
+
+
+def test_resume_refuses_changed_settings(tmp_path):
+    train(make_args(tmp_path / "run"))
+    args = make_args(tmp_path / "run", fresh=False)
+    args.seconds = 0.3
+    with pytest.raises(ValueError, match="match_seconds"):
+        train(args)
 
 
 def test_fresh_run_refuses_to_overwrite_existing_checkpoint(tmp_path):

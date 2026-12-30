@@ -20,29 +20,31 @@ From this directory:
     pytest
     python -m futsal_sim.match --seconds 20 --seed 7 --out runs/demo.jsonl
 
-Start a new short training run:
+Start a training run, and run the same command again later to resume it:
 
-    python -m futsal_sim.train --minutes 5 --out checkpoints/pilot --fresh
+    python -m futsal_sim.train --minutes 5 --out checkpoints/futsal
 
-Run the same command again later to resume automatically from
-`checkpoints/pilot/training_state.pt`. Each invocation stops after its time
-budget, completing and checkpointing the current match before exiting.
+Each invocation stops after its time budget, completing and checkpointing the
+current match before exiting. A run must be resumed with the settings it was
+started with (`--seconds`, `--seed`, `--learning-rate`); the trainer refuses a
+mismatch, including changed physics defaults.
 
-Alternatively, cap the number of complete matches per invocation:
+Cap the number of matches per invocation instead, here with 20-second matches in
+a separate run directory:
 
-    python -m futsal_sim.train --episodes 10 --seconds 20 --out checkpoints/pilot
+    python -m futsal_sim.train --episodes 10 --seconds 20 --out checkpoints/short
 
-An explicit resume path is also supported:
+Add `--fresh` to require a new run: it fails if `--out` already holds one, so
+drop it when resuming. To branch from an existing checkpoint without modifying
+the original run, give a new output directory:
 
-    python -m futsal_sim.train --episodes 10 --seconds 20 --out checkpoints/pilot --resume checkpoints/pilot/training_state.pt
-
-Use a **new output directory** with `--fresh`; the trainer refuses to mix a fresh run with an existing authoritative checkpoint, log and snapshots.
+    python -m futsal_sim.train --minutes 5 --out checkpoints/branch --resume checkpoints/futsal/training_state.pt
 
 Evaluate two frozen policies on repeatable seeds:
 
-    python -m futsal_sim.evaluate --team0 checkpoints/pilot/team0.pt --team1 checkpoints/pilot/team1.pt --matches 20 --seconds 120
+    python -m futsal_sim.evaluate --team0 checkpoints/futsal/team0.pt --team1 checkpoints/futsal/team1.pt --matches 20 --seconds 120
 
-Snapshots are written under `checkpoints/pilot/opponents/teamN/` every 10 episodes by default. Change this with `--snapshot-every N`, or disable with `--snapshot-every 0`.
+Snapshots are written under `checkpoints/futsal/opponents/teamN/` every 10 episodes by default, including the untrained policies as `episode_000000.pt`. Change this with `--snapshot-every N`, or disable with `--snapshot-every 0`.
 
 ## Checkpoint and recovery guarantees
 
@@ -52,7 +54,9 @@ record, and Python, NumPy, PyTorch and environment RNG states. Checkpoints are
 written to a temporary file in the destination directory and atomically
 replaced. The JSONL log is reconciled from the latest checkpoint on resume,
 covering a crash after checkpoint replacement but before the corresponding log
-append. Only complete matches are used for updates and checkpoints.
+append; the per-team files and a due snapshot are rewritten too. Log records
+newer than the checkpoint (after restoring a backup) are moved to
+`training.discarded.jsonl`. Only complete matches are used for updates and checkpoints.
 
 These guarantees protect normal process interruption and the checkpoint/log
 write window; they are not a substitute for backing up experiment directories.
