@@ -73,9 +73,27 @@ def train(args: argparse.Namespace) -> None:
     output = Path(args.out)
     output.mkdir(parents=True, exist_ok=True)
     log_path = output / "training.jsonl"
+    start_episode = 1
+    resume_path = Path(args.resume) if args.resume else output / "training_state.pt"
+    if args.resume:
+        if not resume_path.exists():
+            raise FileNotFoundError(f"resume checkpoint not found: {resume_path}")
+        saved = torch.load(resume_path, map_location="cpu", weights_only=False)
+        for team in (0, 1):
+            policies[team].load_state_dict(saved["policies"][team])
+            optimizers[team].load_state_dict(saved["optimizers"][team])
+        start_episode = int(saved["episode"]) + 1
+        if "numpy_rng_state" in saved:
+            np.random.set_state(saved["numpy_rng_state"])
+        if "python_rng_state" in saved:
+            random.setstate(saved["python_rng_state"])
+        if "torch_rng_state" in saved:
+            torch.set_rng_state(saved["torch_rng_state"])
+        if "env_rng_state" in saved:
+            env.rng.bit_generator.state = saved["env_rng_state"]
 
     with log_path.open("a", encoding="utf-8") as log:
-        for episode in range(1, args.episodes + 1):
+        for episode in range(start_episode, start_episode + args.episodes):
             batches = collect_match(env, policies)
             metrics = []
             for team in (0, 1):
@@ -85,7 +103,7 @@ def train(args: argparse.Namespace) -> None:
                     batch["log_probs"], batch["advantages"], batch["returns"], ppo_cfg,
                 )
                 metrics.append(stats)
-                torch.save({
+                checkpoint = {
                     "episode": episode,
                     "team": team,
                     "model_state_dict": policies[team].state_dict(),
@@ -95,7 +113,12 @@ def train(args: argparse.Namespace) -> None:
                     "game_config": config.__dict__,
                     "ppo_config": ppo_cfg.__dict__,
                     "seed": args.seed,
-                }, output / f"team{team}.pt")
+                }
+                torch.save(checkpoint, output / f"team{team}.pt")
+                if args.snapshot_every > 0 and episode % args.snapshot_every == 0:
+                    snapshot_dir = output / "opponents" / f"team{team}"
+                    snapshot_dir.mkdir(parents=True, exist_ok=True)
+                    torch.save(checkpoint, snapshot_dir / f"episode_{episode:06d}.pt")
             record = {
                 "episode": episode,
                 "score": batches[0]["score"],
@@ -107,6 +130,18 @@ def train(args: argparse.Namespace) -> None:
             }
             log.write(json.dumps(record) + "\n")
             log.flush()
+            torch.save({
+                "episode": episode,
+                "policies": [policy.state_dict() for policy in policies],
+                "optimizers": [optimizer.state_dict() for optimizer in optimizers],
+                "numpy_rng_state": np.random.get_state(),
+                "python_rng_state": random.getstate(),
+                "torch_rng_state": torch.get_rng_state(),
+                "env_rng_state": env.rng.bit_generator.state,
+                "seed": args.seed,
+                "game_config": config.__dict__,
+                "ppo_config": ppo_cfg.__dict__,
+            }, output / "training_state.pt")
             print(json.dumps(record), flush=True)
 
 
@@ -119,9 +154,11 @@ def main() -> None:
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--device", choices=["cpu"], default="cpu")
     parser.add_argument("--out", default="checkpoints/futsal")
+    parser.add_argument("--resume", default=None, help="resume from a training_state.pt checkpoint")
+    parser.add_argument("--snapshot-every", type=int, default=10, help="save frozen opponent snapshots every N episodes; 0 disables")
     args = parser.parse_args()
-    if args.episodes < 1 or args.seconds <= 0 or args.threads < 1:
-        parser.error("episodes, seconds, and threads must be positive")
+    if args.episodes < 1 or args.seconds <= 0 or args.threads < 1 or args.snapshot_every < 0:
+        parser.error("episodes, seconds, and threads must be positive; snapshot-every cannot be negative")
     train(args)
 
 
