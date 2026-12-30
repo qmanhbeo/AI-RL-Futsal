@@ -1,0 +1,106 @@
+{
+  "team0": "/tmp/runs/exp02/nets3/stage3/opponents/team0/episode_000860.pt",
+  "team1": "/tmp/runs/exp02/nets3/stage3/opponents/team1/episode_000860.pt",
+  "matches": 60,
+  "record": [
+    14,
+    12,
+    34
+  ],
+  "teams": [
+    {
+      "goals_per_match": 1.3166666666666667,
+      "mean_spacing": 13.965288562953637,
+      "all_within_3m_of_each_other": 0.0004440743824590619,
+      "goal_guarded": 0.3647654732167638,
+      "deepest_player": 5.52094308762872
+    },
+    {
+      "goals_per_match": 2.1166666666666667,
+      "mean_spacing": 17.629581502443,
+      "all_within_3m_of_each_other": 0.0,
+      "goal_guarded": 0.7700943658062726,
+      "deepest_player": 2.054933344476014
+    }
+  ],
+  "players": [
+    {
+      "player": "team0.1",
+      "from_own_goal": 12.953761140579363,
+      "guarding": 0.24379683597002497,
+      "nearest_team_mate_to_ball": 0.12144046627810158,
+      "speed": 3.33748517341531,
+      "final_stamina": 0.0002184181431045316,
+      "kicks": 1.9833333333333334,
+      "loft_share": 0.8151260504201681,
+      "goals": 0.08333333333333333,
+      "own_goals": 0.0,
+      "kickoff_goals": 0.0
+    },
+    {
+      "player": "team0.2",
+      "from_own_goal": 12.223575166372141,
+      "guarding": 0.03656674993061338,
+      "nearest_team_mate_to_ball": 0.5920621704135443,
+      "speed": 3.2063679059532,
+      "final_stamina": 1.0833333333333334e-05,
+      "kicks": 10.116666666666667,
+      "loft_share": 0.9324546952224053,
+      "goals": 1.0166666666666666,
+      "own_goals": 0.13333333333333333,
+      "kickoff_goals": 0.06666666666666667
+    },
+    {
+      "player": "team0.3",
+      "from_own_goal": 19.226775095400278,
+      "guarding": 0.10432972522897585,
+      "nearest_team_mate_to_ball": 0.2864973633083541,
+      "speed": 3.1825966989964125,
+      "final_stamina": 0.010319631890718713,
+      "kicks": 5.45,
+      "loft_share": 0.10397553516819572,
+      "goals": 0.13333333333333333,
+      "own_goals": 0.016666666666666666,
+      "kickoff_goals": 0.016666666666666666
+    },
+    {
+      "player": "team1.1",
+      "from_own_goal": 13.766810113360515,
+      "guarding": 0.04215931168470719,
+      "nearest_team_mate_to_ball": 0.5558839855675826,
+      "speed": 3.425088221478418,
+      "final_stamina": 1.1685461704067606e-05,
+      "kicks": 11.066666666666666,
+      "loft_share": 0.1746987951807229,
+      "goals": 1.5166666666666666,
+      "own_goals": 0.03333333333333333,
+      "kickoff_goals": 0.0
+    },
+    {
+      "player": "team1.2",
+      "from_own_goal": 26.261996835445846,
+      "guarding": 0.0,
+      "nearest_team_mate_to_ball": 0.16174021648626144,
+      "speed": 3.1271375569120825,
+      "final_stamina": 0.0008133775618655709,
+      "kicks": 1.6333333333333333,
+      "loft_share": 0.3163265306122449,
+      "goals": 0.06666666666666667,
+      "own_goals": 0.0,
+      "kickoff_goals": 0.0
+    },
+    {
+      "player": "team1.3",
+      "from_own_goal": 2.7348623926187017,
+      "guarding": 0.7394948653899528,
+      "nearest_team_mate_to_ball": 0.28237579794615597,
+      "speed": 2.887025269833061,
+      "final_stamina": 0.0017455912391282536,
+      "kicks": 4.666666666666667,
+      "loft_share": 0.6892857142857143,
+      "goals": 0.38333333333333336,
+      "own_goals": 0.05,
+      "kickoff_goals": 0.06666666666666667
+    }
+  ]
+}

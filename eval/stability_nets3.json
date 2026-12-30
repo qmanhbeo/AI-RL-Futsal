@@ -1,0 +1,63 @@
+{
+  "run": "/tmp/runs/exp02/nets3/stage3",
+  "matches": 120,
+  "threshold": 0.05,
+  "steps": [
+    {
+      "from_minutes": 8.6,
+      "to_minutes": 39.4,
+      "old": "episode_000080.pt",
+      "new": "episode_000340.pt",
+      "gain": [
+        0.558,
+        0.371
+      ],
+      "improving": true
+    },
+    {
+      "from_minutes": 39.4,
+      "to_minutes": 70.4,
+      "old": "episode_000340.pt",
+      "new": "episode_000480.pt",
+      "gain": [
+        0.021,
+        0.129
+      ],
+      "improving": true
+    },
+    {
+      "from_minutes": 70.4,
+      "to_minutes": 97.6,
+      "old": "episode_000480.pt",
+      "new": "episode_000600.pt",
+      "gain": [
+        0.204,
+        0.204
+      ],
+      "improving": true
+    },
+    {
+      "from_minutes": 97.6,
+      "to_minutes": 126.7,
+      "old": "episode_000600.pt",
+      "new": "episode_000720.pt",
+      "gain": [
+        0.117,
+        0.088
+      ],
+      "improving": true
+    },
+    {
+      "from_minutes": 126.7,
+      "to_minutes": 158.8,
+      "old": "episode_000720.pt",
+      "new": "episode_000860.pt",
+      "gain": [
+        0.079,
+        0.125
+      ],
+      "improving": true
+    }
+  ],
+  "settled": false
+}
