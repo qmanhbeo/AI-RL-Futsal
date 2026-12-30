@@ -19,17 +19,43 @@ From this directory:
     python -m pip install -e ".[dev]"
     pytest
     python -m futsal_sim.match --seconds 20 --seed 7 --out runs/demo.jsonl
+
+Start a new short training run:
+
+    python -m futsal_sim.train --minutes 5 --out checkpoints/pilot --fresh
+
+Run the same command again later to resume automatically from
+`checkpoints/pilot/training_state.pt`. Each invocation stops after its time
+budget, completing and checkpointing the current match before exiting.
+
+Alternatively, cap the number of complete matches per invocation:
+
     python -m futsal_sim.train --episodes 10 --seconds 20 --out checkpoints/pilot
 
-Resume training from its full-state checkpoint:
+An explicit resume path is also supported:
 
     python -m futsal_sim.train --episodes 10 --seconds 20 --out checkpoints/pilot --resume checkpoints/pilot/training_state.pt
+
+Use a **new output directory** with `--fresh`; the trainer refuses to mix a fresh run with an existing authoritative checkpoint, log and snapshots.
 
 Evaluate two frozen policies on repeatable seeds:
 
     python -m futsal_sim.evaluate --team0 checkpoints/pilot/team0.pt --team1 checkpoints/pilot/team1.pt --matches 20 --seconds 120
 
 Snapshots are written under `checkpoints/pilot/opponents/teamN/` every 10 episodes by default. Change this with `--snapshot-every N`, or disable with `--snapshot-every 0`.
+
+## Checkpoint and recovery guarantees
+
+The combined `training_state.pt` is authoritative and stores both teams'
+policies and optimizers, training configuration, the latest completed match
+record, and Python, NumPy, PyTorch and environment RNG states. Checkpoints are
+written to a temporary file in the destination directory and atomically
+replaced. The JSONL log is reconciled from the latest checkpoint on resume,
+covering a crash after checkpoint replacement but before the corresponding log
+append. Only complete matches are used for updates and checkpoints.
+
+These guarantees protect normal process interruption and the checkpoint/log
+write window; they are not a substitute for backing up experiment directories.
 
 ## Honest limitations
 
