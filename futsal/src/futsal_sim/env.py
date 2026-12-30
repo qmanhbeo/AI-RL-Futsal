@@ -34,6 +34,8 @@ class GameConfig:
     kick_lift_max: float = 7.5
     stamina_drain: float = 0.0014
     stamina_recovery: float = 0.00065
+    kickoff_position_noise: float = 0.2
+    ball_start_noise: float = 0.4
     seed: int = 0
 
     @property
@@ -92,7 +94,8 @@ class FutsalEnv:
         self.stamina[:] = 1.0
         self.kick_timer[:] = 0.0
         self.player_vel[:] = 0.0
-        self.ball_pos[:] = (0.0, 0.0, self.config.ball_radius)
+        start_xy = self.rng.uniform(-self.config.ball_start_noise, self.config.ball_start_noise, size=2)
+        self.ball_pos[:] = (start_xy[0], start_xy[1], self.config.ball_radius)
         self.ball_vel[:] = 0.0
         self.ball_spin = 0.0
         self.kickoff_timer = 0.0
@@ -105,6 +108,8 @@ class FutsalEnv:
         half = self.config.pitch_length / 2
         # These are kickoff/start locations, not movement constraints or roles.
         offsets = np.array([[-half + 2.0, 0.0], [-half * 0.48, -3.0], [-half * 0.12, 3.0]])
+        noise = self.rng.uniform(-self.config.kickoff_position_noise, self.config.kickoff_position_noise, size=offsets.shape)
+        offsets = offsets + noise
         self.player_pos[:3] = offsets
         self.player_pos[3:] = offsets * np.array([-1.0, 1.0])
 
