@@ -29,9 +29,18 @@ def atomic_torch_save(payload: dict, destination: Path) -> None:
 
 
 def append_log_once(path: Path, record: dict) -> None:
-    """Append one episode record, tolerating a crash/restart around the log write."""
+    """Append one episode record and discard a torn final JSONL write on recovery."""
     existing = set()
     if path.exists():
+        # A process can die midway through an append, leaving a final fragment
+        # without its newline. Remove that fragment before appending, otherwise
+        # the next valid JSON object would be concatenated onto the corrupt line.
+        with path.open("r+b") as stream:
+            content = stream.read()
+            if content and not content.endswith(b"\\n"):
+                last_newline = content.rfind(b"\\n")
+                stream.seek(last_newline + 1)
+                stream.truncate()
         with path.open("r", encoding="utf-8") as stream:
             for line in stream:
                 try:
