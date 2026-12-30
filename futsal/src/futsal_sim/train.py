@@ -112,6 +112,16 @@ def train(args: argparse.Namespace) -> None:
     checkpoint_path = Path(args.resume) if args.resume else output / "training_state.pt"
     start_episode = 1
 
+    # Explicit resume paths must exist; --fresh must not silently mix a new run
+    # into an old run directory and its episode-numbered log/snapshots.
+    if args.resume and not checkpoint_path.exists():
+        raise FileNotFoundError(f"requested resume checkpoint does not exist: {checkpoint_path}")
+    if args.fresh and checkpoint_path.exists():
+        raise FileExistsError(
+            f"{checkpoint_path} already exists; choose a new --out directory for a fresh run "
+            "so old logs and snapshots remain intact."
+        )
+
     # Resume automatically from the canonical checkpoint unless --fresh is supplied.
     should_resume = not args.fresh and checkpoint_path.exists()
     if should_resume:
@@ -120,6 +130,9 @@ def train(args: argparse.Namespace) -> None:
             raise ValueError("match duration differs from checkpoint; resume with the original --seconds")
         if int(saved.get("seed", args.seed)) != args.seed:
             raise ValueError("seed differs from checkpoint; resume with the original --seed")
+        saved_ppo = saved.get("ppo_config", {})
+        if saved_ppo and float(saved_ppo.get("learning_rate", args.learning_rate)) != float(args.learning_rate):
+            raise ValueError("learning rate differs from checkpoint; resume with the original --learning-rate")
         for team in (0, 1):
             policies[team].load_state_dict(saved["policies"][team])
             optimizers[team].load_state_dict(saved["optimizers"][team])
@@ -132,6 +145,10 @@ def train(args: argparse.Namespace) -> None:
             torch.set_rng_state(saved["torch_rng_state"])
         if "env_rng_state" in saved:
             env.rng.bit_generator.state = saved["env_rng_state"]
+        # Reconcile the log from the authoritative checkpoint. This repairs the
+        # narrow crash window after checkpoint replacement but before JSONL append.
+        if saved.get("record"):
+            append_log_once(log_path, saved["record"])
         print(f"Resumed after episode {start_episode - 1} from {checkpoint_path}", flush=True)
     elif args.fresh:
         print("Starting a fresh training run.", flush=True)
