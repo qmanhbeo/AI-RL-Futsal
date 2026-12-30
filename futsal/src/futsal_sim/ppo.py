@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -11,8 +12,9 @@ from torch.distributions import Normal
 class ActorCritic(nn.Module):
     """Shared continuous-control policy and value baseline."""
 
-    def __init__(self, observation_size: int, action_size: int = 7, hidden_size: int = 128):
+    def __init__(self, observation_size: int, action_size: int = 7, hidden_size: int = 64):
         super().__init__()
+        self.hidden_size = hidden_size
         self.actor = nn.Sequential(
             nn.Linear(observation_size, hidden_size), nn.Tanh(),
             nn.Linear(hidden_size, hidden_size), nn.Tanh(),
@@ -53,6 +55,15 @@ class ActorCritic(nn.Module):
         entropy = dist.entropy().sum(dim=-1)
         value = self.critic(observations).squeeze(-1)
         return log_prob, entropy, value
+
+
+def load_policy(path: str | Path) -> ActorCritic:
+    """Load a frozen team policy from a per-team checkpoint or snapshot."""
+    checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+    policy = ActorCritic(checkpoint["observation_size"], checkpoint["action_size"], checkpoint["hidden_size"])
+    policy.load_state_dict(checkpoint["model_state_dict"])
+    policy.eval()
+    return policy
 
 
 @dataclass

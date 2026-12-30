@@ -29,12 +29,14 @@ jobs:
       - name: Run unit tests
         run: pytest -q
       - name: Run short CPU training smoke test
-        run: python -m futsal_sim.train --episodes 1 --seconds 0.2 --out /tmp/futsal-smoke --snapshot-every 1
+        run: python -m futsal_sim.train --episodes 1 --seconds 0.5 --matches-per-update 8 --snapshot-every 1 --out /tmp/futsal-smoke
       - name: Verify training can resume
-        run: python -m futsal_sim.train --episodes 1 --seconds 0.2 --out /tmp/futsal-smoke --resume /tmp/futsal-smoke/training_state.pt
+        run: python -m futsal_sim.train --episodes 1 --seconds 0.5 --matches-per-update 8 --snapshot-every 1 --out /tmp/futsal-smoke --resume /tmp/futsal-smoke/training_state.pt
       - name: Verify the log kept both episodes
         run: test "$(wc -l < /tmp/futsal-smoke/training.jsonl)" -eq 2
       - name: Evaluate frozen checkpoints
         run: python -m futsal_sim.evaluate --team0 /tmp/futsal-smoke/team0.pt --team1 /tmp/futsal-smoke/team1.pt --matches 1 --seconds 0.2 --out /tmp/futsal-evaluation.json
       - name: Run recorded-match smoke test
         run: python -m futsal_sim.match --seconds 0.2 --out /tmp/futsal-match.jsonl
+      - name: Compare frozen snapshots across training
+        run: python -m futsal_sim.ladder --run /tmp/futsal-smoke --episodes 0 2 --matches 2 --seconds 0.5 --out /tmp/futsal-ladder.json

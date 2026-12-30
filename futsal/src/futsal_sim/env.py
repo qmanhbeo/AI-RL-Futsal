@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Sequence
 
 import numpy as np
 
@@ -10,8 +10,9 @@ import numpy as np
 class GameConfig:
     """Physical and match settings. Distances are metres; time is seconds."""
 
-    pitch_length: float = 40.0
-    pitch_width: float = 20.0
+    # A 5v5 futsal pitch is 40 x 20 m; this keeps its 80 m^2 per player for 3v3.
+    pitch_length: float = 30.0
+    pitch_width: float = 16.0
     goal_width: float = 3.0
     goal_height: float = 2.0
     dt: float = 0.1
@@ -37,348 +38,352 @@ class GameConfig:
     stamina_recovery: float = 0.00065
     kickoff_position_noise: float = 0.2
     ball_start_noise: float = 0.4
+    # Ball motion and body contacts are integrated in substeps: at 16 m/s a
+    # single 0.1 s step would carry a shot straight through a defender.
+    ball_substeps: int = 4
     seed: int = 0
+    # Match format. These change how a match starts and ends, never the reward.
+    golden_goal: bool = False
+    random_start: bool = False
+    # Share of random starts with a player on the ball near the goal they attack.
+    chance_fraction: float = 0.0
 
     @property
     def max_steps(self) -> int:
         return int(round(self.match_seconds / self.dt))
 
 
-class FutsalEnv:
-    """A compact CPU futsal simulator.
+class BatchFutsalEnv:
+    """Compact CPU futsal simulator stepping many independent matches at once.
 
     Players are planar rigid discs. The ball is genuinely 3D (x, y, height),
     with gravity, ground bounce, wall rebounds, air drag and a simple Magnus-
     like curve term from vertical-axis spin. No player ever owns or teleports
     the ball: dribbling and control must emerge from movement and contact.
 
-    One shared policy controls the three players on each team. Team 0 attacks
-    +x; team 1 attacks -x. Each player's action is seven continuous values in
+    Team 0 attacks +x; team 1 attacks -x. Each player's action is seven values in
     [-1, 1]: move-x, move-y, kick-x, kick-y, kick-power, kick-lift, kick-spin.
-    Kick power is physically activated only above the configured threshold.
+    Observations and actions are both in the acting team's attacking frame (+x is
+    always towards the opponent's goal), so any policy can play on either side.
+
+    Every match has its own random generator, so its seed alone fixes its starts.
     """
 
     TEAM_SIZE = 3
     N_PLAYERS = 6
     ACTION_SIZE = 7
+    # own(5) + ball(7) + two teammates(10) + three opponents(12)
+    # + score/time/possession/restart(4) = 38
+    OBSERVATION_SIZE = 38
+    SIDE = np.array([1.0, 1.0, 1.0, -1.0, -1.0, -1.0])
 
-    def __init__(self, config: GameConfig | None = None):
+    def __init__(self, n_matches: int, config: GameConfig | None = None):
         self.config = config or GameConfig()
-        self.rng = np.random.default_rng(self.config.seed)
-        self.elapsed = 0.0
+        self.n = n = n_matches
+        self.rngs = [np.random.default_rng(self.config.seed + i) for i in range(n)]
         self.steps = 0
-        self.score = np.zeros(2, dtype=np.int64)
-        self.player_pos = np.zeros((self.N_PLAYERS, 2), dtype=np.float64)
-        self.player_vel = np.zeros((self.N_PLAYERS, 2), dtype=np.float64)
-        self.stamina = np.ones(self.N_PLAYERS, dtype=np.float64)
-        self.kick_timer = np.zeros(self.N_PLAYERS, dtype=np.float64)
-        self.ball_pos = np.zeros(3, dtype=np.float64)
-        self.ball_vel = np.zeros(3, dtype=np.float64)
-        self.ball_spin = 0.0
-        self.kickoff_timer = 0.0
-        self.done = False
-        self.last_goal: int | None = None
-        self.reset(seed=self.config.seed)
+        self.score = np.zeros((n, 2), dtype=np.int64)
+        self.player_pos = np.zeros((n, 6, 2))
+        self.player_vel = np.zeros((n, 6, 2))
+        self.stamina = np.ones((n, 6))
+        self.kick_timer = np.zeros((n, 6))
+        self.ball_pos = np.zeros((n, 3))
+        self.ball_vel = np.zeros((n, 3))
+        self.ball_spin = np.zeros(n)
+        self.kickoff_timer = np.zeros(n)
+        self.done = np.zeros(n, dtype=bool)
+        self.last_goal = np.full(n, -1)
+        self.kicker = np.full(n, -1)  # who kicked in the latest step, for replays
+        teams = np.arange(6) // 3
+        self._mates = np.array([[j for j in range(6) if j != i and teams[j] == teams[i]] for i in range(6)])
+        self._opponents = np.array([[j for j in range(6) if teams[j] != teams[i]] for i in range(6)])
+        self.reset()
 
     @property
-    def observation_size(self) -> int:
-        # own(5) + ball(7) + two teammates(10) + three opponents(12)
-        # + score/time/possession/restart(4) = 38
-        return 38
+    def elapsed(self) -> float:
+        return min(self.config.match_seconds, self.steps * self.config.dt)
 
-    def reset(self, seed: int | None = None) -> np.ndarray:
-        if seed is not None:
-            self.rng = np.random.default_rng(seed)
-        self.elapsed = 0.0
+    def reset(self, seeds: Sequence[int] | None = None) -> None:
+        """Start every match; generators continue their streams unless seeded."""
+        if seeds is not None:
+            if len(seeds) != self.n:
+                raise ValueError(f"expected {self.n} seeds, got {len(seeds)}")
+            self.rngs = [np.random.default_rng(int(seed)) for seed in seeds]
+        cfg = self.config
         self.steps = 0
         self.score[:] = 0
         self.stamina[:] = 1.0
         self.kick_timer[:] = 0.0
         self.player_vel[:] = 0.0
-        start_xy = self.rng.uniform(-self.config.ball_start_noise, self.config.ball_start_noise, size=2)
-        self.ball_pos[:] = (start_xy[0], start_xy[1], self.config.ball_radius)
         self.ball_vel[:] = 0.0
-        self.ball_spin = 0.0
-        self.kickoff_timer = 0.0
-        self.done = False
-        self.last_goal = None
-        self._place_players()
-        return self.observe_all()
+        self.ball_spin[:] = 0.0
+        self.kickoff_timer[:] = 0.0
+        self.done[:] = False
+        self.last_goal[:] = -1
+        self.kicker[:] = -1
+        for m, rng in enumerate(self.rngs):
+            self.ball_pos[m, 2] = cfg.ball_radius
+            if cfg.random_start:
+                extent = np.array([cfg.pitch_length / 2 - 1.0, cfg.pitch_width / 2 - 1.0])
+                self.ball_pos[m, :2] = rng.uniform(-extent, extent)
+                self.player_pos[m] = rng.uniform(-extent, extent, size=(6, 2))
+                kind = rng.random()
+                if kind < cfg.chance_fraction + (1.0 - cfg.chance_fraction) / 2:
+                    # The ball starts at a random player's feet ...
+                    i = int(rng.integers(6))
+                    if kind < cfg.chance_fraction:  # ... close to the goal that player attacks.
+                        goal = np.array([self.SIDE[i] * cfg.pitch_length / 2, 0.0])
+                        angle = rng.uniform(-0.45 * np.pi, 0.45 * np.pi)
+                        away = rng.uniform(1.5, 8.0) * np.array([-self.SIDE[i] * np.cos(angle), np.sin(angle)])
+                        self.player_pos[m, i] = np.clip(goal + away, -extent, extent)
+                    angle = rng.uniform(0.0, 2.0 * np.pi)
+                    self.ball_pos[m, :2] = self.player_pos[m, i] + 0.6 * np.array([np.cos(angle), np.sin(angle)])
+            else:
+                self.ball_pos[m, :2] = rng.uniform(-cfg.ball_start_noise, cfg.ball_start_noise, size=2)
+                self._place_players(m)
 
-    def _place_players(self) -> None:
-        half = self.config.pitch_length / 2
+    def _place_players(self, m: int) -> None:
+        cfg = self.config
+        half = cfg.pitch_length / 2
         # These are kickoff/start locations, not movement constraints or roles.
         offsets = np.array([[-half + 2.0, 0.0], [-half * 0.48, -3.0], [-half * 0.12, 3.0]])
-        noise = self.rng.uniform(-self.config.kickoff_position_noise, self.config.kickoff_position_noise, size=offsets.shape)
-        offsets = offsets + noise
-        self.player_pos[:3] = offsets
-        self.player_pos[3:] = offsets * np.array([-1.0, 1.0])
+        offsets = offsets + self.rngs[m].uniform(-cfg.kickoff_position_noise, cfg.kickoff_position_noise, size=(3, 2))
+        self.player_pos[m, :3] = offsets
+        self.player_pos[m, 3:] = offsets * np.array([-1.0, 1.0])
+        self.player_vel[m] = 0.0
 
-    def _attack_sign(self, team: int) -> float:
-        return 1.0 if team == 0 else -1.0
+    def observe(self) -> np.ndarray:
+        """Observations shaped [match, player, feature], in each player's attacking frame."""
+        cfg, n = self.config, self.n
+        side = self.SIDE
+        flip = np.stack([side, np.ones(6)], axis=1)
+        pitch = np.array([cfg.pitch_length, cfg.pitch_width])
+        out = np.empty((n, 6, self.OBSERVATION_SIZE), dtype=np.float32)
+        out[:, :, 0:2] = self.player_pos * flip / (pitch / 2)
+        out[:, :, 2:4] = self.player_vel * flip / cfg.player_max_speed
+        out[:, :, 4] = self.stamina
+        to_ball = self.ball_pos[:, None, :2] - self.player_pos
+        out[:, :, 5:7] = to_ball * flip / pitch
+        out[:, :, 7] = self.ball_pos[:, 2, None] / cfg.goal_height
+        out[:, :, 8:10] = self.ball_vel[:, None, :2] * flip / cfg.kick_speed_max
+        out[:, :, 10] = self.ball_vel[:, 2, None] / cfg.kick_speed_max
+        # Mirroring the pitch reverses the sense of rotation.
+        out[:, :, 11] = np.clip(self.ball_spin / 12.0, -1.0, 1.0)[:, None] * side
 
-    @staticmethod
-    def _unit(vec: np.ndarray) -> np.ndarray:
-        norm = float(np.linalg.norm(vec))
-        if norm < 1e-8:
-            return np.zeros_like(vec)
-        return vec / norm
+        rel = self.player_pos[:, None] - self.player_pos[:, :, None]  # [match, observer, other, xy]
+        dist = np.einsum("...k,...k->...", rel, rel)
+        rows = np.arange(n)[:, None, None]
+        observers = np.arange(6)[None, :, None]
+        start = 12
+        for table, with_stamina in ((self._mates, True), (self._opponents, False)):
+            order = np.argsort(dist[:, np.arange(6)[:, None], table], axis=2, kind="stable")
+            ids = table[observers, order]
+            features = [rel[rows, observers, ids] * flip[None, :, None] / pitch,
+                        self.player_vel[rows, ids] * flip[None, :, None] / cfg.player_max_speed]
+            if with_stamina:
+                features.append(self.stamina[rows, ids][..., None])
+            block = np.concatenate(features, axis=3)
+            width = block.shape[2] * block.shape[3]
+            out[:, :, start:start + width] = block.reshape(n, 6, width)
+            start += width
 
-    def observe_team(self, team: int) -> np.ndarray:
-        """Return three shared-policy observations, one for each team member."""
-        if team not in (0, 1):
-            raise ValueError("team must be 0 or 1")
-        sign = self._attack_sign(team)
-        own_ids = np.arange(team * self.TEAM_SIZE, (team + 1) * self.TEAM_SIZE)
-        opp_ids = np.arange((1 - team) * self.TEAM_SIZE, (2 - team) * self.TEAM_SIZE)
-        rows: list[np.ndarray] = []
-        for player_id in own_ids:
-            origin = self.player_pos[player_id]
-            own_pos = self.player_pos[player_id] * np.array([sign, 1.0])
-            own_vel = self.player_vel[player_id] * np.array([sign, 1.0])
-            own = np.array([
-                own_pos[0] / (self.config.pitch_length / 2),
-                own_pos[1] / (self.config.pitch_width / 2),
-                own_vel[0] / self.config.player_max_speed,
-                own_vel[1] / self.config.player_max_speed,
-                self.stamina[player_id],
-            ])
-            ball = np.array([
-                (self.ball_pos[0] - origin[0]) * sign / self.config.pitch_length,
-                (self.ball_pos[1] - origin[1]) / self.config.pitch_width,
-                self.ball_pos[2] / self.config.goal_height,
-                self.ball_vel[0] * sign / self.config.kick_speed_max,
-                self.ball_vel[1] / self.config.kick_speed_max,
-                self.ball_vel[2] / self.config.kick_speed_max,
-                np.clip(self.ball_spin / 12.0, -1.0, 1.0),
-            ])
+        lead = (self.score[:, 0] - self.score[:, 1]) / 5.0
+        out[:, :, 34] = lead[:, None] * side
+        out[:, :, 35] = max(0.0, 1.0 - self.elapsed / cfg.match_seconds)
+        ball_dist = np.linalg.norm(to_ball, axis=2)
+        nearest = np.argmin(ball_dist, axis=1)
+        near = (ball_dist[np.arange(n), nearest] <= cfg.kick_range) & (self.ball_pos[:, 2] <= 0.9)
+        out[:, :, 36] = np.where(near, side[nearest], 0.0)[:, None] * side
+        out[:, :, 37] = (self.kickoff_timer > 0.0)[:, None]
+        return out
 
-            mates = [i for i in own_ids if i != player_id]
-            mates.sort(key=lambda i: float(np.linalg.norm(self.player_pos[i] - origin)))
-            mate_features: list[float] = []
-            for i in mates:
-                rel = (self.player_pos[i] - origin) * np.array([sign, 1.0])
-                vel = self.player_vel[i] * np.array([sign, 1.0])
-                mate_features.extend([
-                    rel[0] / self.config.pitch_length,
-                    rel[1] / self.config.pitch_width,
-                    vel[0] / self.config.player_max_speed,
-                    vel[1] / self.config.player_max_speed,
-                    self.stamina[i],
-                ])
+    def step(self, actions: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Advance all matches. Returns (rewards [match, team], newly finished).
 
-            opponents = sorted(opp_ids, key=lambda i: float(np.linalg.norm(self.player_pos[i] - origin)))
-            opp_features: list[float] = []
-            for i in opponents:
-                rel = (self.player_pos[i] - origin) * np.array([sign, 1.0])
-                vel = self.player_vel[i] * np.array([sign, 1.0])
-                opp_features.extend([
-                    rel[0] / self.config.pitch_length,
-                    rel[1] / self.config.pitch_width,
-                    vel[0] / self.config.player_max_speed,
-                    vel[1] / self.config.player_max_speed,
-                ])
-
-            score_diff = (self.score[team] - self.score[1 - team]) / 5.0
-            time_left = max(0.0, 1.0 - self.elapsed / self.config.match_seconds)
-            owner = self._nearest_player_to_ball()
-            possession = 0.0 if owner is None else (1.0 if owner // 3 == team else -1.0)
-            tail = np.array([score_diff, time_left, possession, float(self.kickoff_timer > 0.0)])
-            row = np.concatenate([own, ball, np.asarray(mate_features), np.asarray(opp_features), tail])
-            if row.size != self.observation_size:
-                raise RuntimeError(f"observation shape bug: expected {self.observation_size}, got {row.size}")
-            rows.append(row.astype(np.float32))
-        return np.stack(rows, axis=0)
-
-    def observe_all(self) -> np.ndarray:
-        return np.concatenate([self.observe_team(0), self.observe_team(1)], axis=0)
-
-    def _nearest_player_to_ball(self) -> int | None:
-        if self.ball_pos[2] > 0.9:
-            return None
-        d = np.linalg.norm(self.player_pos - self.ball_pos[:2], axis=1)
-        idx = int(np.argmin(d))
-        return idx if d[idx] <= self.config.kick_range else None
-
-    def step(self, actions: np.ndarray) -> tuple[np.ndarray, np.ndarray, bool, dict[str, Any]]:
-        """Advance one timestep. Reward is zero until the match ends."""
-        if self.done:
-            raise RuntimeError("step() called after match termination; call reset()")
+        Reward is zero until a match ends, then only its win/draw/loss result.
+        Finished matches keep moving physically but can no longer score.
+        """
         actions = np.asarray(actions, dtype=np.float64)
-        if actions.shape != (self.N_PLAYERS, self.ACTION_SIZE):
-            raise ValueError(f"actions must have shape {(self.N_PLAYERS, self.ACTION_SIZE)}")
-        actions = np.nan_to_num(actions, nan=0.0, posinf=1.0, neginf=-1.0)
-        actions = np.clip(actions, -1.0, 1.0)
-        self.kick_timer = np.maximum(0.0, self.kick_timer - self.config.dt)
-        self.kickoff_timer = max(0.0, self.kickoff_timer - self.config.dt)
+        if actions.shape != (self.n, 6, self.ACTION_SIZE):
+            raise ValueError(f"actions must have shape {(self.n, 6, self.ACTION_SIZE)}")
+        actions = np.clip(np.nan_to_num(actions, nan=0.0, posinf=1.0, neginf=-1.0), -1.0, 1.0)
+        actions[:, :, [0, 2, 6]] *= self.SIDE[None, :, None]  # attacking frame -> world frame
+        dt = self.config.dt
+        np.maximum(0.0, self.kick_timer - dt, out=self.kick_timer)
+        np.maximum(0.0, self.kickoff_timer - dt, out=self.kickoff_timer)
 
-        self._move_players(actions[:, :2])
+        self._move_players(actions[:, :, :2])
         self._resolve_player_collisions()
-        self._update_ball()
-        self._resolve_player_ball_contacts()
-        if self.kickoff_timer <= 0.0:
-            self._apply_kick(actions)
+        for _ in range(self.config.ball_substeps):
+            self._update_ball()
+            self._resolve_player_ball_contacts()
+        self._apply_kick(actions)
 
-        self.elapsed = min(self.config.match_seconds, self.elapsed + self.config.dt)
         self.steps += 1
-        terminated = self.elapsed >= self.config.match_seconds - 1e-9
-        self.done = bool(terminated)
-        rewards = np.zeros(2, dtype=np.float32)
-        if terminated:
-            if self.score[0] > self.score[1]:
-                rewards[:] = (1.0, -1.0)
-            elif self.score[1] > self.score[0]:
-                rewards[:] = (-1.0, 1.0)
-        info = {
-            "score": self.score.copy(),
-            "elapsed": self.elapsed,
-            "last_goal": self.last_goal,
-            "reward_source": "match_outcome_only" if terminated else None,
-        }
-        return self.observe_all(), rewards, terminated, info
+        ended = np.full(self.n, self.steps >= self.config.max_steps)
+        if self.config.golden_goal:
+            ended |= self.score.sum(axis=1) > 0
+        finished = ended & ~self.done
+        self.done |= ended
+        result = np.sign(self.score[:, 0] - self.score[:, 1]) * finished
+        return np.stack([result, -result], axis=1).astype(np.float32), finished
 
     def _move_players(self, move: np.ndarray) -> None:
         cfg = self.config
-        mag = np.linalg.norm(move, axis=1, keepdims=True)
-        move = move / np.maximum(1.0, mag)
-        speed_factor = 0.55 + 0.45 * self.stamina
-        acceleration = move * (cfg.player_acceleration * speed_factor[:, None])
-        self.player_vel += acceleration * cfg.dt
-        speed = np.linalg.norm(self.player_vel, axis=1, keepdims=True)
-        max_speed = cfg.player_max_speed * speed_factor[:, None]
-        self.player_vel *= np.minimum(1.0, max_speed / np.maximum(speed, 1e-8))
+        move = move / np.maximum(1.0, np.linalg.norm(move, axis=2, keepdims=True))
+        speed_factor = (0.55 + 0.45 * self.stamina)[:, :, None]
+        self.player_vel += move * (cfg.player_acceleration * speed_factor) * cfg.dt
+        speed = np.linalg.norm(self.player_vel, axis=2, keepdims=True)
+        self.player_vel *= np.minimum(1.0, cfg.player_max_speed * speed_factor / np.maximum(speed, 1e-8))
         self.player_vel *= cfg.player_drag
         self.player_pos += self.player_vel * cfg.dt
 
-        effort = np.linalg.norm(move, axis=1)
-        moving = effort > 0.2
-        self.stamina[moving] = np.maximum(0.0, self.stamina[moving] - cfg.stamina_drain * effort[moving])
-        self.stamina[~moving] = np.minimum(1.0, self.stamina[~moving] + cfg.stamina_recovery)
+        effort = np.linalg.norm(move, axis=2)
+        change = np.where(effort > 0.2, -cfg.stamina_drain * effort, cfg.stamina_recovery)
+        np.clip(self.stamina + change, 0.0, 1.0, out=self.stamina)
 
-        px = cfg.pitch_length / 2 - cfg.player_radius
-        py = cfg.pitch_width / 2 - cfg.player_radius
-        self.player_pos[:, 0] = np.clip(self.player_pos[:, 0], -px, px)
-        self.player_pos[:, 1] = np.clip(self.player_pos[:, 1], -py, py)
+        limit = np.array([cfg.pitch_length / 2, cfg.pitch_width / 2]) - cfg.player_radius
+        np.clip(self.player_pos, -limit, limit, out=self.player_pos)
 
     def _resolve_player_collisions(self) -> None:
         min_dist = 2.0 * self.config.player_radius
+        rel = self.player_pos[:, None] - self.player_pos[:, :, None]
+        # Resolving one pair can push a player into another, so scan with a margin.
+        close = np.einsum("...k,...k->...", rel, rel) < (min_dist * 2.0) ** 2
         for i in range(self.N_PLAYERS):
             for j in range(i + 1, self.N_PLAYERS):
-                delta = self.player_pos[j] - self.player_pos[i]
-                dist = float(np.linalg.norm(delta))
-                if 1e-9 < dist < min_dist:
-                    normal = delta / dist
-                    overlap = min_dist - dist
-                    self.player_pos[i] -= normal * (overlap * 0.5)
-                    self.player_pos[j] += normal * (overlap * 0.5)
-                    relative = float(np.dot(self.player_vel[j] - self.player_vel[i], normal))
-                    if relative < 0.0:
-                        impulse = 0.45 * relative
-                        self.player_vel[i] += normal * impulse
-                        self.player_vel[j] -= normal * impulse
+                m = np.flatnonzero(close[:, i, j])
+                if m.size == 0:
+                    continue
+                delta = self.player_pos[m, j] - self.player_pos[m, i]
+                dist = np.linalg.norm(delta, axis=1)
+                hit = (dist > 1e-9) & (dist < min_dist)
+                m, delta, dist = m[hit], delta[hit], dist[hit, None]
+                if m.size == 0:
+                    continue
+                normal = delta / dist
+                push = normal * (min_dist - dist) * 0.5
+                self.player_pos[m, i] -= push
+                self.player_pos[m, j] += push
+                relative = np.einsum("ij,ij->i", self.player_vel[m, j] - self.player_vel[m, i], normal)
+                impulse = normal * (0.45 * np.minimum(0.0, relative))[:, None]
+                self.player_vel[m, i] += impulse
+                self.player_vel[m, j] -= impulse
 
     def _update_ball(self) -> None:
+        """Advance the ball by one substep. Drag constants are per full step."""
         cfg = self.config
-        if self.ball_pos[2] > cfg.ball_radius + 1e-6:
-            vx, vy = self.ball_vel[:2]
-            self.ball_vel[0] += -vy * self.ball_spin * cfg.spin_curve * cfg.dt
-            self.ball_vel[1] += vx * self.ball_spin * cfg.spin_curve * cfg.dt
-            self.ball_vel[:2] *= cfg.ball_air_drag
-            self.ball_vel[2] -= cfg.ball_gravity * cfg.dt
-        else:
-            self.ball_vel[:2] *= cfg.ball_ground_drag
-            self.ball_vel[2] = 0.0
-        self.ball_pos += self.ball_vel * cfg.dt
+        part = 1.0 / cfg.ball_substeps
+        dt = cfg.dt * part
+        pos, vel = self.ball_pos, self.ball_vel
+        air = pos[:, 2] > cfg.ball_radius + 1e-6
+        curve = np.where(air, self.ball_spin * cfg.spin_curve * dt, 0.0)
+        vx = vel[:, 0].copy()
+        vel[:, 0] -= vel[:, 1] * curve
+        vel[:, 1] += vx * curve
+        vel[:, :2] *= np.where(air, cfg.ball_air_drag ** part, cfg.ball_ground_drag ** part)[:, None]
+        # A grounded ball with upward velocity has just been lofted by a kick.
+        flying = air | (vel[:, 2] > 0.0)
+        vel[:, 2] = np.where(flying, vel[:, 2] - cfg.ball_gravity * dt, 0.0)
+        pos += vel * dt
 
-        if self.ball_pos[2] < cfg.ball_radius:
-            self.ball_pos[2] = cfg.ball_radius
-            if self.ball_vel[2] < -0.7:
-                self.ball_vel[2] = -self.ball_vel[2] * cfg.ball_restitution
-                self.ball_vel[:2] *= 0.92
-            else:
-                self.ball_vel[2] = 0.0
-                self.ball_vel[:2] *= 0.965
+        landed = pos[:, 2] < cfg.ball_radius
+        pos[landed, 2] = cfg.ball_radius
+        bounce = landed & (vel[:, 2] < -0.7)
+        settle = landed & ~bounce
+        vel[bounce, 2] *= -cfg.ball_restitution
+        vel[bounce, :2] *= 0.92
+        vel[settle, 2] = 0.0
+        vel[settle, :2] *= 0.965
 
-        half_w = cfg.pitch_width / 2
-        if abs(self.ball_pos[1]) > half_w - cfg.ball_radius:
-            self.ball_pos[1] = np.sign(self.ball_pos[1]) * (half_w - cfg.ball_radius)
-            self.ball_vel[1] *= -cfg.ball_restitution
+        side_limit = cfg.pitch_width / 2 - cfg.ball_radius
+        wall = np.abs(pos[:, 1]) > side_limit
+        outward = wall & (vel[:, 1] * pos[:, 1] > 0.0)
+        pos[wall, 1] = np.sign(pos[wall, 1]) * side_limit
+        vel[outward, 1] *= -cfg.ball_restitution
 
-        half_l = cfg.pitch_length / 2
-        crossed_end = abs(self.ball_pos[0]) > half_l - cfg.ball_radius
-        if crossed_end:
-            inside_goal = abs(self.ball_pos[1]) <= cfg.goal_width / 2 and self.ball_pos[2] <= cfg.goal_height
-            if inside_goal:
-                scoring_team = 0 if self.ball_pos[0] > 0 else 1
-                self.score[scoring_team] += 1
-                self.last_goal = scoring_team
-                self._restart_after_goal()
-            else:
-                self.ball_pos[0] = np.sign(self.ball_pos[0]) * (half_l - cfg.ball_radius)
-                self.ball_vel[0] *= -cfg.ball_restitution
-
+        end_limit = cfg.pitch_length / 2 - cfg.ball_radius
+        end = np.abs(pos[:, 0]) > end_limit
+        goal = end & (np.abs(pos[:, 1]) <= cfg.goal_width / 2) & (pos[:, 2] <= cfg.goal_height)
+        rebound = end & ~goal
+        outward = rebound & (vel[:, 0] * pos[:, 0] > 0.0)
+        pos[rebound, 0] = np.sign(pos[rebound, 0]) * end_limit
+        vel[outward, 0] *= -cfg.ball_restitution
         # Spin decays over time; it cannot grow without a kick.
-        self.ball_spin *= 0.992
+        self.ball_spin *= 0.992 ** part
 
-    def _restart_after_goal(self) -> None:
-        self.ball_pos[:] = (0.0, 0.0, self.config.ball_radius)
-        self.ball_vel[:] = 0.0
-        self.ball_spin = 0.0
-        self.kickoff_timer = 1.0
+        for m in np.flatnonzero(goal):
+            team = 0 if pos[m, 0] > 0 else 1
+            if not self.done[m]:
+                self.score[m, team] += 1
+                self.last_goal[m] = team
+            self._restart_after_goal(m)
+
+    def _restart_after_goal(self, m: int) -> None:
+        self.ball_pos[m] = (0.0, 0.0, self.config.ball_radius)
+        self.ball_vel[m] = 0.0
+        self.ball_spin[m] = 0.0
+        self.kickoff_timer[m] = 1.0
+        self._place_players(m)
 
     def _resolve_player_ball_contacts(self) -> None:
         cfg = self.config
+        reach = cfg.player_radius + cfg.ball_radius
         for i in range(self.N_PLAYERS):
-            delta = self.ball_pos[:2] - self.player_pos[i]
-            dist = float(np.linalg.norm(delta))
-            if dist < cfg.player_radius + cfg.ball_radius and self.ball_pos[2] <= 1.0:
-                normal = self._unit(delta)
-                if not np.any(normal):
-                    normal = np.array([1.0, 0.0])
-                self.ball_pos[:2] = self.player_pos[i] + normal * (cfg.player_radius + cfg.ball_radius)
-                approach = float(np.dot(self.ball_vel[:2] - self.player_vel[i], normal))
-                if approach < 0.0:
-                    self.ball_vel[:2] -= 1.25 * approach * normal
-                self.ball_vel[:2] += self.player_vel[i] * 0.08
+            delta = self.ball_pos[:, :2] - self.player_pos[:, i]
+            dist = np.linalg.norm(delta, axis=1)
+            m = np.flatnonzero((dist < reach) & (self.ball_pos[:, 2] <= 1.0))
+            if m.size == 0:
+                continue
+            normal = np.where(dist[m, None] < 1e-8, [1.0, 0.0], delta[m] / np.maximum(dist[m, None], 1e-8))
+            self.ball_pos[m, :2] = self.player_pos[m, i] + normal * reach
+            approach = np.einsum("ij,ij->i", self.ball_vel[m, :2] - self.player_vel[m, i], normal)
+            self.ball_vel[m, :2] -= 1.25 * np.minimum(0.0, approach)[:, None] * normal
+            self.ball_vel[m, :2] += self.player_vel[m, i] * (0.08 / cfg.ball_substeps)
 
     def _apply_kick(self, actions: np.ndarray) -> None:
+        """Let the nearest ready player in range strike the ball (world-frame actions)."""
         cfg = self.config
-        distances = np.linalg.norm(self.player_pos - self.ball_pos[:2], axis=1)
-        if self.ball_pos[2] > cfg.kick_height_limit:
-            return
-        candidates = np.flatnonzero((distances <= cfg.kick_range) & (self.kick_timer <= 0.0))
-        if candidates.size == 0:
-            return
+        self.kicker[:] = -1
+        distances = np.linalg.norm(self.player_pos - self.ball_pos[:, None, :2], axis=2)
+        distances[(distances > cfg.kick_range) | (self.kick_timer > 0.0)] = np.inf
         # Only the nearest player can make contact this frame: no simultaneous
         # multi-player teleporting or arbitrary possession selection.
-        player_id = int(candidates[np.argmin(distances[candidates])])
-        action = actions[player_id]
-        power = (float(action[4]) + 1.0) * 0.5
-        if power < cfg.kick_min_power:
+        nearest = np.argmin(distances, axis=1)
+        rows = np.arange(self.n)
+        action = actions[rows, nearest]
+        power = (action[:, 4] + 1.0) * 0.5
+        aim = np.linalg.norm(action[:, 2:4], axis=1)
+        m = np.flatnonzero(
+            np.isfinite(distances[rows, nearest]) & (self.ball_pos[:, 2] <= cfg.kick_height_limit)
+            & (self.kickoff_timer <= 0.0) & (power >= cfg.kick_min_power) & (aim >= 1e-8)
+        )
+        if m.size == 0:
             return
-        direction = self._unit(action[2:4])
-        if not np.any(direction):
-            return
-        kick_fraction = (power - cfg.kick_min_power) / (1.0 - cfg.kick_min_power)
-        strength = cfg.kick_speed_min + (cfg.kick_speed_max - cfg.kick_speed_min) * kick_fraction
-        self.ball_vel[:2] = direction * strength + self.player_vel[player_id] * 0.2
+        who, action = nearest[m], action[m]
+        fraction = (power[m] - cfg.kick_min_power) / (1.0 - cfg.kick_min_power)
+        strength = cfg.kick_speed_min + (cfg.kick_speed_max - cfg.kick_speed_min) * fraction
+        direction = action[:, 2:4] / aim[m, None]
+        self.ball_vel[m, :2] = direction * strength[:, None] + self.player_vel[m, who] * 0.2
         # Zero/negative lift means a ground kick; positive values create loft.
-        self.ball_vel[2] = cfg.kick_lift_max * max(0.0, float(action[5]))
-        self.ball_spin = float(action[6]) * 12.0
-        self.kick_timer[player_id] = cfg.kick_cooldown
+        self.ball_vel[m, 2] = cfg.kick_lift_max * np.maximum(0.0, action[:, 5])
+        self.ball_spin[m] = action[:, 6] * 12.0
+        self.kick_timer[m, who] = cfg.kick_cooldown
+        self.kicker[m] = who
 
-    def state_dict(self) -> dict[str, Any]:
-        """JSON-serialisable physical state for faithful trajectory replay."""
+    def state_dict(self, m: int = 0) -> dict[str, Any]:
+        """JSON-serialisable physical state of one match for faithful replay."""
         return {
             "step": self.steps,
             "time": self.elapsed,
-            "player_positions": self.player_pos.tolist(),
-            "player_velocities": self.player_vel.tolist(),
-            "stamina": self.stamina.tolist(),
-            "ball_position": self.ball_pos.tolist(),
-            "ball_velocity": self.ball_vel.tolist(),
-            "ball_spin": float(self.ball_spin),
-            "score": self.score.tolist(),
-            "kick_cooldowns": self.kick_timer.tolist(),
-            "config": asdict(self.config),
+            "player_positions": self.player_pos[m].tolist(),
+            "player_velocities": self.player_vel[m].tolist(),
+            "stamina": self.stamina[m].tolist(),
+            "ball_position": self.ball_pos[m].tolist(),
+            "ball_velocity": self.ball_vel[m].tolist(),
+            "ball_spin": float(self.ball_spin[m]),
+            "score": self.score[m].tolist(),
+            "kick_cooldowns": self.kick_timer[m].tolist(),
+            "kickoff_timer": float(self.kickoff_timer[m]),
+            "kicker": int(self.kicker[m]),
         }

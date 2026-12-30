@@ -25,12 +25,23 @@ def make_args(out: Path, *, episodes: int = 1, fresh: bool = True, snapshot_ever
         minutes=0.0,
         episodes=episodes,
         snapshot_every=snapshot_every,
+        matches_per_update=4,
+        historical_fraction=0.5,
+        golden_goal=False,
+        random_start=True,
+        chance_fraction=0.5,
+        hidden_size=16,
+        minibatch_size=32,
+        entropy_coefficient=0.001,
     )
 
 
 def read_log(path: Path) -> list[dict]:
     # Strict on purpose: any damaged line must fail the test.
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    for record in records:
+        record.pop("train_seconds", None)  # wall-clock time is the one non-deterministic field
+    return records
 
 
 def test_atomic_checkpoint_replaces_destination_and_leaves_no_temp_file(tmp_path):
@@ -157,17 +168,17 @@ def test_split_resume_matches_uninterrupted_training(tmp_path):
     uninterrupted = tmp_path / "uninterrupted"
     split = tmp_path / "split"
 
-    train(make_args(uninterrupted, episodes=2))
-    train(make_args(split, episodes=1))
-    resumed = make_args(split, episodes=1, fresh=False)
+    train(make_args(uninterrupted, episodes=3, snapshot_every=1))
+    train(make_args(split, episodes=1, snapshot_every=1))
+    resumed = make_args(split, episodes=2, fresh=False, snapshot_every=1)
     resumed.resume = str(split / "training_state.pt")
     train(resumed)
 
     full_state = torch.load(uninterrupted / "training_state.pt", map_location="cpu", weights_only=False)
     resumed_state = torch.load(split / "training_state.pt", map_location="cpu", weights_only=False)
 
-    assert full_state["episode"] == resumed_state["episode"] == 2
-    assert full_state["record"] == resumed_state["record"]
+    assert full_state["episode"] == resumed_state["episode"] == 3
+    assert full_state["env_rng_states"] == resumed_state["env_rng_states"]
     for team in (0, 1):
         for key, tensor in full_state["policies"][team].items():
             assert torch.equal(tensor, resumed_state["policies"][team][key])
@@ -181,6 +192,19 @@ def test_split_resume_matches_uninterrupted_training(tmp_path):
     assert np.array_equal(full_state["numpy_rng_state"][1], resumed_state["numpy_rng_state"][1])
     assert torch.equal(full_state["torch_rng_state"], resumed_state["torch_rng_state"])
 
-    full_log = (uninterrupted / "training.jsonl").read_text(encoding="utf-8")
-    split_log = (split / "training.jsonl").read_text(encoding="utf-8")
-    assert full_log == split_log
+    log = read_log(uninterrupted / "training.jsonl")
+    assert log == read_log(split / "training.jsonl")
+    assert log[-1]["past_opponents"]  # frozen opponents took part in the comparison
+
+
+def test_branching_may_change_match_format_but_not_physics(tmp_path):
+    train(make_args(tmp_path / "a", snapshot_every=1))
+    args = make_args(tmp_path / "b", fresh=False, snapshot_every=1)
+    args.resume = str(tmp_path / "a" / "training_state.pt")
+    args.seconds, args.golden_goal, args.matches_per_update = 0.4, True, 6
+    train(args)
+    assert read_log(tmp_path / "b" / "training.jsonl")[-1]["episode"] == 2
+    assert (tmp_path / "b" / "opponents" / "team0" / "episode_000000.pt").exists()
+    args.hidden_size, args.out = 8, str(tmp_path / "c")
+    with pytest.raises(ValueError, match="hidden_size"):
+        train(args)

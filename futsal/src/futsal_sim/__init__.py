@@ -1,5 +1,5 @@
 """CPU-first emergent futsal reinforcement-learning environment."""
 
-from .env import FutsalEnv, GameConfig
+from .env import BatchFutsalEnv, GameConfig
 
-__all__ = ["FutsalEnv", "GameConfig"]
+__all__ = ["BatchFutsalEnv", "GameConfig"]
