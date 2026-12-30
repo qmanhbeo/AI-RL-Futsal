@@ -96,7 +96,7 @@ def reconcile_log(path: Path, record: dict) -> None:
 
 
 # Settings a new curriculum stage may change when it branches from an earlier run.
-MATCH_FORMAT = {"match_seconds", "golden_goal", "random_start", "chance_fraction"}
+MATCH_FORMAT = {"reward", "match_seconds", "golden_goal", "random_start", "chance_fraction"}
 
 
 def check_config_matches(saved: dict, current: dict, label: str, allowed: set[str] = frozenset()) -> None:
@@ -243,7 +243,7 @@ def train(args: argparse.Namespace) -> None:
     torch.set_num_threads(max(1, args.threads))
 
     config = GameConfig(match_seconds=args.seconds, seed=args.seed,
-                        golden_goal=args.golden_goal, random_start=args.random_start,
+                        golden_goal=args.golden_goal, reward=args.reward, random_start=args.random_start,
                         chance_fraction=args.chance_fraction)
     env = BatchFutsalEnv(args.matches_per_update, config)
     version = code_version()
@@ -414,6 +414,8 @@ def main() -> None:
     parser.add_argument("--matches-per-update", type=int, default=256, help="complete matches played per episode")
     parser.add_argument("--historical-fraction", type=float, default=0.25,
                         help="share of matches played against frozen past opponents")
+    parser.add_argument("--reward", choices=["result", "goals"], default="result",
+                        help="pay for the match result, or for each goal scored and conceded")
     parser.add_argument("--golden-goal", action="store_true", help="training matches end at the first goal")
     parser.add_argument("--random-start", action="store_true", help="start training matches from random positions")
     parser.add_argument("--chance-fraction", type=float, default=0.0,

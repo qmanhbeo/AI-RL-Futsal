@@ -42,6 +42,9 @@ class GameConfig:
     # single 0.1 s step would carry a shot straight through a defender.
     ball_substeps: int = 4
     seed: int = 0
+    # "result" pays +1/0/-1 once, when the match ends. "goals" pays +1 for scoring
+    # and -1 for conceding, at the goal, and nothing for the result itself.
+    reward: str = "result"
     # Match format. These change how a match starts and ends, never the reward.
     golden_goal: bool = False
     random_start: bool = False
@@ -80,6 +83,8 @@ class BatchFutsalEnv:
 
     def __init__(self, n_matches: int, config: GameConfig | None = None):
         self.config = config or GameConfig()
+        if self.config.reward not in ("result", "goals"):
+            raise ValueError(f"unknown reward: {self.config.reward}")
         self.n = n = n_matches
         self.rngs = [np.random.default_rng(self.config.seed + i) for i in range(n)]
         self.steps = 0
@@ -211,7 +216,7 @@ class BatchFutsalEnv:
     def step(self, actions: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Advance all matches. Returns (rewards [match, team], newly finished).
 
-        Reward is zero until a match ends, then only its win/draw/loss result.
+        See GameConfig.reward for what is paid and when.
         Finished matches keep moving physically but can no longer score.
         """
         actions = np.asarray(actions, dtype=np.float64)
@@ -223,6 +228,7 @@ class BatchFutsalEnv:
         np.maximum(0.0, self.kick_timer - dt, out=self.kick_timer)
         np.maximum(0.0, self.kickoff_timer - dt, out=self.kickoff_timer)
 
+        before = self.score.copy()
         self._move_players(actions[:, :, :2])
         self._resolve_player_collisions()
         for _ in range(self.config.ball_substeps):
@@ -236,7 +242,10 @@ class BatchFutsalEnv:
             ended |= self.score.sum(axis=1) > 0
         finished = ended & ~self.done
         self.done |= ended
-        result = np.sign(self.score[:, 0] - self.score[:, 1]) * finished
+        if self.config.reward == "goals":
+            result = (self.score - before) @ np.array([1, -1])
+        else:
+            result = np.sign(self.score[:, 0] - self.score[:, 1]) * finished
         return np.stack([result, -result], axis=1).astype(np.float32), finished
 
     def _move_players(self, move: np.ndarray) -> None:

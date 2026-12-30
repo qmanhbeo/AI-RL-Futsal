@@ -37,6 +37,15 @@ def test_reward_is_only_match_outcome():
     assert finished.all() and rewards.tolist() == [[1, -1], [0, 0]]
 
 
+def test_goal_reward_pays_at_the_goal_and_not_for_the_result():
+    env = make_env(1, match_seconds=0.2, reward="goals")
+    env.ball_pos[0, :2] = [-14.85, 0.0]
+    env.ball_vel[0, 0] = -5.0
+    assert env.step(np.zeros((1, 6, 7)))[0].tolist() == [[-1, 1]]
+    rewards, finished = env.step(np.zeros((1, 6, 7)))
+    assert finished[0] and not rewards.any()
+
+
 def test_golden_goal_ends_match_once():
     env = make_env(1, golden_goal=True)
     env.ball_pos[0, :2] = [-14.85, 0.0]

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Experiment 02: one network per player (3) against one shared by a team (1).
 # Usage: bash experiments/exp02.sh NETWORKS SEED OUTPUT_DIRECTORY
+# REWARD=goals pays for goals instead of the result in stage 3. The sudden-death
+# stages before it are the same either way, so that arm can share their output.
 # Stage 3 may be extended: raise STAGE3_MINUTES and run again.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,4 +29,4 @@ stage() { # name, total training minutes, source stage or "", then trainer optio
 stage stage1 "${STAGE1_MINUTES:-15}" "" --seconds 8 --golden-goal --random-start --chance-fraction 0.5 --matches-per-update 512
 stage stage2 "${STAGE2_MINUTES:-40}" stage1 --seconds 20 --golden-goal --random-start --chance-fraction 0.2 --matches-per-update 256
 # Full matches need a longer horizon: at 0.995 an early goal is worth almost nothing by full time.
-stage stage3 "${STAGE3_MINUTES:-100}" stage2 --seconds 120 --matches-per-update 32 --gamma 0.999
+stage "stage3${REWARD:+-$REWARD}" "${STAGE3_MINUTES:-100}" stage2 --seconds 120 --matches-per-update 32 --gamma 0.999 --reward "${REWARD:-result}"

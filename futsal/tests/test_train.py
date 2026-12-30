@@ -29,6 +29,7 @@ def make_args(out: Path, *, episodes: int = 1, fresh: bool = True, snapshot_ever
         matches_per_update=4,
         historical_fraction=0.5,
         golden_goal=False,
+        reward="result",
         random_start=True,
         chance_fraction=0.5,
         hidden_size=16,
