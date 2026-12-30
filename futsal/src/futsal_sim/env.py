@@ -27,6 +27,7 @@ class GameConfig:
     ball_ground_drag: float = 0.985
     spin_curve: float = 0.045
     kick_range: float = 0.78
+    kick_height_limit: float = 0.85
     kick_cooldown: float = 0.25
     kick_min_power: float = 0.55
     kick_speed_min: float = 3.0
@@ -343,6 +344,8 @@ class FutsalEnv:
     def _apply_kick(self, actions: np.ndarray) -> None:
         cfg = self.config
         distances = np.linalg.norm(self.player_pos - self.ball_pos[:2], axis=1)
+        if self.ball_pos[2] > cfg.kick_height_limit:
+            return
         candidates = np.flatnonzero((distances <= cfg.kick_range) & (self.kick_timer <= 0.0))
         if candidates.size == 0:
             return
@@ -356,10 +359,11 @@ class FutsalEnv:
         direction = self._unit(action[2:4])
         if not np.any(direction):
             return
-        strength = cfg.kick_speed_min + (cfg.kick_speed_max - cfg.kick_speed_min) * power
+        kick_fraction = (power - cfg.kick_min_power) / (1.0 - cfg.kick_min_power)
+        strength = cfg.kick_speed_min + (cfg.kick_speed_max - cfg.kick_speed_min) * kick_fraction
         self.ball_vel[:2] = direction * strength + self.player_vel[player_id] * 0.2
-        lift = (float(action[5]) + 1.0) * 0.5
-        self.ball_vel[2] = cfg.kick_lift_max * lift
+        # Zero/negative lift means a ground kick; positive values create loft.
+        self.ball_vel[2] = cfg.kick_lift_max * max(0.0, float(action[5]))
         self.ball_spin = float(action[6]) * 12.0
         self.kick_timer[player_id] = cfg.kick_cooldown
 
