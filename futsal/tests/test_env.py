@@ -85,3 +85,27 @@ def test_reset_is_reproducible_and_seed_changes_start():
     env.reset(seed=42)
     state_c = env.state_dict()
     assert state_c["ball_position"] != state_a["ball_position"]
+
+
+def test_high_ball_cannot_be_kicked_at_foot_level():
+    env = tiny_env()
+    player_id = 2
+    env.ball_pos[:] = [*env.player_pos[player_id], 1.5]
+    actions = np.zeros((6, 7))
+    actions[player_id, 2] = 1.0
+    actions[player_id, 4] = 1.0
+    env._apply_kick(actions)
+    assert np.allclose(env.ball_vel, 0.0)
+
+
+def test_positive_lift_control_creates_aerial_kick():
+    env = tiny_env()
+    player_id = 2
+    env.ball_pos[:] = [*env.player_pos[player_id], env.config.ball_radius]
+    actions = np.zeros((6, 7))
+    actions[player_id, 2] = 1.0
+    actions[player_id, 4] = 1.0
+    actions[player_id, 5] = 0.8
+    env._apply_kick(actions)
+    assert env.ball_vel[0] > 0.0
+    assert env.ball_vel[2] > 0.0
