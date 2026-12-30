@@ -29,6 +29,10 @@ jobs:
       - name: Run unit tests
         run: pytest -q
       - name: Run short CPU training smoke test
-        run: python -m futsal_sim.train --episodes 1 --seconds 0.2 --out /tmp/futsal-smoke
+        run: python -m futsal_sim.train --episodes 1 --seconds 0.2 --out /tmp/futsal-smoke --snapshot-every 1
+      - name: Verify training can resume
+        run: python -m futsal_sim.train --episodes 1 --seconds 0.2 --out /tmp/futsal-smoke --resume /tmp/futsal-smoke/training_state.pt
+      - name: Evaluate frozen checkpoints
+        run: python -m futsal_sim.evaluate --team0 /tmp/futsal-smoke/team0.pt --team1 /tmp/futsal-smoke/team1.pt --matches 1 --seconds 0.2 --out /tmp/futsal-evaluation.json
       - name: Run recorded-match smoke test
         run: python -m futsal_sim.match --seconds 0.2 --out /tmp/futsal-match.jsonl
