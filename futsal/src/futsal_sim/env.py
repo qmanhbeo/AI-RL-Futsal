@@ -84,6 +84,11 @@ class GameConfig:
     # as easy to choose as sprinting. "push" (commit c7cfb69): the input is a push, and
     # any input over about half reaches top speed.
     movement: str = "target"
+    # With "target", the pace is the input's length to this power: below 1, a
+    # moderate input already means a fast pace, so a sprint is easy to choose while
+    # easing off below critical speed stays a clear choice (0.6: an input of 0.43 is
+    # critical speed, 0.69 is 80% of top speed). 1.0 is a straight line.
+    movement_curve: float = 0.6
     kickoff_position_noise: float = 0.2
     ball_start_noise: float = 0.4
     # Ball motion and body contacts are integrated in substeps: at 16 m/s a
@@ -358,7 +363,9 @@ class BatchFutsalEnv:
         before = np.einsum("...k,...k->...", self.player_vel, self.player_vel)
         if cfg.movement == "target":
             # Head for the chosen velocity (before drag), changing by at most the acceleration.
-            wanted = move * (self.top_speed * speed_factor / cfg.player_drag)
+            length = np.linalg.norm(move, axis=2, keepdims=True)
+            pace = length ** cfg.movement_curve / np.maximum(length, 1e-8)
+            wanted = move * pace * (self.top_speed * speed_factor / cfg.player_drag)
             change = wanted - self.player_vel
             size = np.linalg.norm(change, axis=2, keepdims=True)
             most = cfg.player_acceleration * speed_factor * cfg.dt

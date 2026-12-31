@@ -399,8 +399,12 @@ def test_movement_input_chooses_a_pace_and_push_movement_is_still_available():
         env = make_env(1, match_seconds=60.0, pitch_length=200.0, **kwargs)
         far_apart(env)
         return run(env, 30, mx)[-1, 0, 0], env
-    half, env = settle(0.5)
+    half, env = settle(0.5, movement_curve=1.0)
     assert half == pytest.approx(0.5 * env.top_speed, rel=0.02)  # half input, half pace
+    curved, env = settle(0.4)  # 0.4 ** 0.6 is 58% pace, just below critical speed
+    assert curved == pytest.approx(0.4 ** env.config.movement_curve * env.top_speed, rel=0.02)
+    eased, env = settle(0.3)
+    assert eased < env.config.critical_speed * env.top_speed  # a small input still eases off
     assert half < env.config.critical_speed * env.top_speed  # which is sustainable
     pushed, env = settle(0.5, movement="push")
     assert pushed > 0.8 * env.top_speed  # the old push reaches near top speed at half input
