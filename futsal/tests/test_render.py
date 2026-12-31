@@ -87,3 +87,24 @@ def test_a_keeper_clearance_is_not_called_winning_the_ball():
     assert render.turnover([loose], 0, 15.0) is None
     tackle = tick(0, (0, 0, 0.11), (0, 0, 0), [[-1, 0], [-6, -3], [-2, 3], [0.6, 0], [6, -3], [5, 3]])
     assert render.turnover([tackle], 0, 15.0) == "tackle"
+
+
+def test_text_breaks_at_phrase_boundaries_and_never_strands_a_word():
+    lines = render.wrap("Our rules never said who takes the kickoff. So he took them all.", 120, 1700)
+    assert lines[-1] == "So he took them all."
+    assert render.wrap("Nothing for scoring. Nothing for passing. Nothing for touching the ball.", 62, 1700) == [
+        "Nothing for scoring. Nothing for passing.", "Nothing for touching the ball."]
+    for text in ("The same Blue team, against a newer Red, after three more hours of training on one core",
+                 "Six goals in 18 seconds, all straight from kickoff"):
+        lines = render.wrap(text, 120, 1200)
+        assert all(len(line.split()) > 1 for line in lines)
+        assert not any(line.split()[-1] in ("the", "a", "and", "from") for line in lines)
+    assert render.wrap("Short line", 120, 1700) == ["Short line"]
+
+
+def test_cards_stay_up_long_enough_to_read():
+    lines = [("THE WALL", 210, (0, 0, 0)), ("Yes, the same player who scored that own goal", 64, (0, 0, 0)),
+             ("He now guards his goal about 90% of the time", 54, (0, 0, 0))]
+    times = render.card_schedule(lines)
+    assert times == sorted(times) and times[2] - times[1] >= 9 / render.WORDS_PER_SECOND * 0.8
+    assert render.card_seconds(lines) >= times[-1] + render.reading_seconds(lines[-1][0])

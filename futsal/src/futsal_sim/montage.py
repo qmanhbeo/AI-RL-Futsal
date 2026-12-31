@@ -19,7 +19,28 @@ def clip(replay, teams, start, end, tag, lines, kind="clip", **options):
 
 
 def card(seconds, accent, *lines):
-    return dict(kind="card", seconds=seconds, accent=accent, lines=lines, bpm=112.0)
+    """A title card, held at least long enough to read every line."""
+    return dict(kind="card", seconds=max(seconds, render.card_seconds(list(lines))), accent=accent, lines=lines, bpm=112.0)
+
+
+FADE = 8  # frames of each cut spent dipping to dark and back, so scenes do not crash into each other
+BEAT = 0.6  # seconds a clip's last frame holds before the cut: a breath after the action
+DARK = np.array((24, 20, 34), np.float32)
+
+
+def breathe(frames, count: int, beat: int):
+    """Hold the last frame for `beat` frames and fade the scene in and out."""
+    total, last = count + beat, None
+
+    def shade(frame, i):
+        k = min(1.0, (i + 1) / FADE, (total - i) / FADE)
+        return frame if k >= 1 else (frame * k + DARK * (1 - k)).astype(np.uint8)
+
+    for i, frame in enumerate(frames):
+        last = frame
+        yield shade(frame, i)
+    for j in range(beat):
+        yield shade(last, count + j)
 
 
 def scenes(root: Path, story: list[dict]):
@@ -27,14 +48,15 @@ def scenes(root: Path, story: list[dict]):
     for index, scene in enumerate(story):
         name, kind = f"{index:02d}", scene["kind"]
         if kind in ("card", "rewards", "cast"):
-            count = int(scene["seconds"] * FPS)
+            seconds = {"rewards": render.reward_seconds(), "cast": render.cast_seconds()}.get(kind, 0.0)
+            count = int(max(scene["seconds"], seconds) * FPS)
             if kind == "rewards":
                 frames = (render.reward_card(i / FPS) for i in range(count))
             elif kind == "cast":
                 frames = (render.cast_card(scene["teams"], scene["notes"], i / FPS) for i in range(count))
             else:
                 frames = (render.title_card(scene["lines"], scene["accent"], i / FPS) for i in range(count))
-            yield name, frames, [], count, scene["bpm"]
+            yield name, breathe(frames, count, 0), [], count, scene["bpm"]
             continue
         header, ticks = render.load_replay(root / scene["replay"])
         lines = render.commentate(header, ticks, scene["teams"]) if scene["lines"] is None else scene["lines"]
@@ -43,12 +65,13 @@ def scenes(root: Path, story: list[dict]):
         painter = render.MatchRenderer(header, scene["teams"], "", scene["tag"], f"checkpoints {episodes}, seed {header['seed']}",
                                        commentary=lines, zoom=scene["zoom"])
         if kind == "senses":
-            states = [{**states[0], "kicker": -1}] * int(10.5 * FPS)
+            states = [{**states[0], "kicker": -1}] * int(render.senses_seconds() * FPS)
         if scene["after"]:
             last = {**states[-1], "time": header["config"]["match_seconds"], "player_velocities": np.zeros((6, 2)),
                     "ball_velocity": np.zeros(3), "kicker": -1}
             states += [last] * int(scene["after"] * FPS)
-        yield name, paint(scene, painter, states), sounds(scene, header, states), len(states), scene["bpm"]
+        beat = int(BEAT * FPS)
+        yield name, breathe(paint(scene, painter, states), len(states), beat), sounds(scene, header, states), len(states) + beat, scene["bpm"]
 
 
 def paint(scene, painter, states):
@@ -58,7 +81,10 @@ def paint(scene, painter, states):
         frame = painter.draw(state, i)
         if scene["kind"] == "senses":
             render.draw_senses(frame, painter, state, player, i / FPS)
-            render.label(frame, f"{render.observation_count(painter.config)} exact numbers, 10 times a second. No camera. No talking.", render.W / 2, 160, 58, PAPER, stroke=4)
+            headline = f"{render.observation_count(painter.config)} exact numbers, 10 times a second. No camera. No talking."
+            sprite = render.text_sprite(headline, 58, PAPER)
+            render.panel(frame, render.W / 2 - sprite.shape[1] / 2 - 30, 124, render.W / 2 + sprite.shape[1] / 2 + 30, 200, render.INK, 0.85)
+            render.paste(frame, sprite, render.W / 2, 162)
         elif scene["kind"] == "controls":
             controls = state["actions"][player] if state.get("actions") else controls
             render.draw_controls(frame, controls, name)

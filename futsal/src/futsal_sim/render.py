@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 from functools import lru_cache
 from pathlib import Path
@@ -73,6 +74,63 @@ def panel(frame, x0, y0, x1, y1, colour, alpha=1.0):
     x0, y0, x1, y1 = (int(v) for v in (x0, y0, x1, y1))
     region = frame[y0:y1, x0:x1]
     region[:] = (region * (1 - alpha) + np.array(colour) * alpha).astype(np.uint8)
+
+
+# Pacing. Viewers read about three words a second once they have found the
+# text, so every line stays up for at least reading_seconds of it.
+WORDS_PER_SECOND = 3.2
+JOINERS = {"and", "but", "or", "so", "then", "from", "with", "because", "while", "when", "after", "before", "until",
+           "against", "than", "that", "which", "who"}
+
+
+def reading_seconds(text: str) -> float:
+    return max(1.8, 1.0 + len(text.split()) / WORDS_PER_SECOND)
+
+
+def wrap(text: str, size: int, width: float) -> list[str]:
+    """Break text into lines at phrase boundaries rather than wherever it overflows.
+
+    Prefers a break after punctuation, then before a joining word such as "and"
+    or "from", keeps lines about even and never leaves one word alone.
+    """
+    words = text.split()
+    if len(words) < 4 or text_sprite(text, size, PAPER).shape[1] <= width:
+        return [text]
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    if len(sentences) > 1:  # a full stop is the best place to break; short sentences share a line
+        lines: list[str] = []
+        for sentence in sentences:
+            joined = f"{lines[-1]} {sentence}" if lines else sentence
+            if lines and text_sprite(joined, size, PAPER).shape[1] <= width and lines[-1][-1] in ".!?":
+                lines[-1] = joined
+            else:
+                lines += wrap(sentence, size, width)
+        return lines
+    best, best_cost = None, float("inf")
+    for k in range(2, len(words) - 1):
+        first, rest = " ".join(words[:k]), " ".join(words[k:])
+        a, b = (text_sprite(part, size, PAPER).shape[1] for part in (first, rest))
+        cost = abs(a - b) / width + 4.0 * (max(a, b) > width)
+        if words[k - 1][-1] in ",.;:!?" or words[k - 1].endswith("..."):
+            cost -= 0.6
+        elif words[k].lower() in JOINERS:
+            cost -= 0.3
+        if words[k - 1].lower() in JOINERS or words[k - 1].lower() in ("a", "an", "the", "his", "their", "no"):
+            cost += 0.5  # do not end a line on a word that leads into the next
+        if cost < best_cost:
+            best, best_cost = k, cost
+    first, rest = " ".join(words[:best]), " ".join(words[best:])
+    return [first] + wrap(rest, size, width) if text_sprite(rest, size, PAPER).shape[1] > width else [first, rest]
+
+
+def text_block(frame, text, x, y, size, colour=PAPER, width=1600, anchor="mm", stroke=0, alpha=1.0, spacing=1.15):
+    """Draw wrapped text centred on (x, y); returns the block's height in pixels."""
+    lines = wrap(text, size, width)
+    height = size * spacing * len(lines)
+    top = y - height / 2 if anchor[1] == "m" else y
+    for i, line in enumerate(lines):
+        label(frame, line, x, top + size * spacing * (i + 0.5), size, colour, anchor[0] + "m", stroke, alpha)
+    return height
 
 
 class Camera:
@@ -442,7 +500,16 @@ class MatchRenderer:
         self.ring += ((np.arange(6) == holder) - self.ring) * 0.3
         if self.commentary:
             said = [line for line in self.commentary if line[0] <= s["time"] + 1e-6]
-            self.caption = said[-1][1] if said and ("goal" in s or s["time"] - said[-1][0] < 3.2) else ""
+            if said:
+                # A line that carries on from the one before ("...and in") is added to it, not swapped in.
+                text, k = said[-1][1], len(said) - 1
+                while text.startswith("...") and k > 0 and said[k - 1][1].endswith("...") and said[k][0] - said[k - 1][0] < 6:
+                    k -= 1
+                    text = said[k][1] + " " + text[3:]
+                showing = "goal" in s or s["time"] - said[-1][0] < max(3.2, reading_seconds(text))
+                self.caption = text if showing else ""
+            else:
+                self.caption = ""
         snap = self.previous is None or jumped
         self.cam.follow(np.clip(ball[0], -10, 10) * (0.5 + 0.8 * max(0.0, self.cam.zoom - 1.0)), np.clip(ball[1], -6, 6), zoom,
                         1.0 if snap else 0.06)
@@ -675,9 +742,12 @@ class MatchRenderer:
             panel(frame, 48, y0, 48 + sprite.shape[1] + 44, y1, (255, 214, 92))
             paste(frame, sprite, 70, (y0 + y1) / 2, "lm")
         if self.caption:
-            sprite = text_sprite(self.caption, 56, PAPER)
-            panel(frame, cx - sprite.shape[1] / 2 - 36, 962, cx + sprite.shape[1] / 2 + 36, 1044, INK, 0.88)
-            paste(frame, sprite, cx, 1003)
+            lines = wrap(self.caption, 56, 1500)
+            widest = max(text_sprite(line, 56, PAPER).shape[1] for line in lines)
+            top = 962 - 66 * (len(lines) - 1)
+            panel(frame, cx - widest / 2 - 36, top, cx + widest / 2 + 36, 1044, INK, 0.88)
+            for i, line in enumerate(lines):
+                paste(frame, text_sprite(line, 56, PAPER), cx, top + 41 + 66 * i)
         if "goal" in s:
             grow = min(1.0, s["goal_age"] / 0.12)
             team = self.teams[s["goal"]]
@@ -733,7 +803,7 @@ def commentate(header: dict, frames: list[dict], teams: tuple[str, str]) -> list
     half, mouth = header["config"]["pitch_length"] / 2, header["config"]["goal_width"] / 2
     total = header["config"]["match_seconds"]
     lines = [(0.0, f"Kick-off! {clubs[0]} attack right, {clubs[1]} attack left")]
-    busy = 2.5  # do not replace a line before viewers can read it
+    busy = 3.0  # do not replace a line before viewers can read it
     last, restart, direct, last_save = -1, False, False, -9.0
     calls = {total - 60: "One minute left", total - 30: "Thirty seconds left", total - 10: "Ten seconds left"}
     recent: list[dict] = []
@@ -748,12 +818,12 @@ def commentate(header: dict, frames: list[dict], teams: tuple[str, str]) -> list
             text = f"{who} scores in his own net! {state}" if last >= 0 and last // 3 != team else (
                 f"Straight from kickoff! {state}" if direct else f"{who} scores! {state}")
             lines.append((before["time"], text))
-            busy, restart, direct, last = t + 1.2, True, False, -1
+            busy, restart, direct, last = t + reading_seconds(text) - 1.0, True, False, -1
             continue
         stopper = saved_by(before, now, half, mouth)
         if stopper is not None and t >= last_save + 1.0:
             lines.append((t, f"{names[stopper].title()} saves it!"))
-            busy = last_save = t + 1.4
+            busy = last_save = t + reading_seconds(lines[-1][1])
         if now["kicker"] >= 0:
             who = now["kicker"]
             side = 1 if who < 3 else -1
@@ -765,19 +835,19 @@ def commentate(header: dict, frames: list[dict], teams: tuple[str, str]) -> list
                 verb = "chips" if vz > 2 else "shoots"
                 text = f"{names[who].title()} {verb} from kickoff" if restart else f"{names[who].title()} {verb} from {distance:.0f} metres"
                 lines.append((t, text))
-                busy = t + 1.6
+                busy = t + reading_seconds(lines[-1][1])
             elif last >= 0 and last // 3 != who // 3 and t >= busy:
                 change = turnover(recent, who, half)
                 if change == "clear":
                     lines.append((t, f"{names[who].title()} clears it"))
                 elif change == "tackle":
                     lines.append((t, f"{names[who].title()} wins it for {clubs[who // 3]}"))
-                busy = t + 1.6 if change else busy
+                busy = t + reading_seconds(lines[-1][1]) if change else busy
             restart, last = False, who
         for at, text in list(calls.items()):
             if t >= at and t >= busy:
                 lines.append((t, text))
-                busy = t + 1.6
+                busy = t + reading_seconds(lines[-1][1])
                 del calls[at]
     a, b = frames[-1]["score"]
     lines.append((total - 0.05, f"Full time! {clubs[0]} {a}, {clubs[1]} {b}"))
@@ -817,36 +887,63 @@ def observation_count(config: dict) -> int:
     return 51 if paced(config) else 47  # experiment 02 and earlier saw 47 numbers
 
 
+SENSES_INTRO, SENSES_STEP = 3.0, 3.4  # seconds alone for the headline, then for each group
+
+
+def senses_seconds() -> float:
+    return SENSES_INTRO + 5 * SENSES_STEP + 0.6
+
+
 def draw_senses(frame: np.ndarray, painter: "MatchRenderer", s: dict, me: int, age: float) -> None:
-    """Overlay the groups of numbers one player receives, one group at a time."""
+    """Overlay the groups of numbers one player receives, one group at a time, after the headline."""
     pos, ball = s["player_positions"], s["ball_position"]
     half = painter.arena.length / 2
+    new = paced(painter.config)
     mates = [i for i in range(6) if i // 3 == me // 3 and i != me]
     rivals = [i for i in range(6) if i // 3 != me // 3]
-    groups = [("Itself: position, speed and stamina", [], PAPER),
-              ("The ball: where, how fast, how high, how much spin", [ball], (255, 255, 255)),
-              ("Team-mates: where, how fast, how tired", [(*pos[i], 0.8) for i in mates], painter.teams[me // 3][1]),
-              ("Rivals: where, how fast" + (", how tired" if paced(painter.config) else ""),
-               [(*pos[i], 0.8) for i in rivals], painter.teams[1 - me // 3][1]),
-              ("Both goals, the score, the clock" + (" and whose kick-off" if paced(painter.config) else ""),
-               [(-half, 0, 0.8), (half, 0, 0.8)], YELLOW)]
-    step = min(len(groups) - 1, int(age / 2.0))
+    groups = [("Itself: position, speed, stamina", [], PAPER),
+              ("The ball: position, speed, height, spin", [ball], (255, 255, 255)),
+              ("Team-mates: position, speed, stamina", [(*pos[i], 0.8) for i in mates], painter.teams[me // 3][1]),
+              ("Rivals: position, speed" + (", stamina" if new else ""), [(*pos[i], 0.8) for i in rivals], painter.teams[1 - me // 3][1]),
+              ("The goals, the score, the clock" + (", whose kick-off" if new else ""), [(-half, 0, 0.8), (half, 0, 0.8)], YELLOW)]
     origin = painter.cam.project([(*pos[me], 0.9)])[0]
     pulse = 1 + 0.08 * np.sin(age * 6)
+    cv2.circle(frame, (int(origin[0]), int(origin[1])), int(58 * pulse), PAPER, 7, cv2.LINE_AA)
+    if age < SENSES_INTRO:
+        return
+    step = min(len(groups) - 1, int((age - SENSES_INTRO) / SENSES_STEP))
     for k in range(step + 1):
         _, targets, colour = groups[k]
         for target in targets:
             q = painter.cam.project([target])[0]
-            grow = min(1.0, (age - 2.0 * k) / 0.4)
+            grow = min(1.0, (age - SENSES_INTRO - SENSES_STEP * k) / 0.5)
             end = origin[:2] + (q[:2] - origin[:2]) * grow
-            limb(frame, origin, end, 9 if k == step else 4, INK)
-            limb(frame, origin, end, 6 if k == step else 2, colour)
-            if grow == 1:
+            limb(frame, origin, end, 9 if k == step else 3, INK)
+            limb(frame, origin, end, 6 if k == step else 2, colour if k == step else (150, 142, 176))
+            if grow == 1 and k == step:
                 cv2.circle(frame, (int(q[0]), int(q[1])), int(34 * pulse), colour, 5, cv2.LINE_AA)
-    cv2.circle(frame, (int(origin[0]), int(origin[1])), int(58 * pulse), PAPER, 7, cv2.LINE_AA)
     sprite = text_sprite(groups[step][0], 60, INK)
-    panel(frame, W / 2 - sprite.shape[1] / 2 - 36, 952, W / 2 + sprite.shape[1] / 2 + 36, 1048, groups[step][2] if step else PAPER)
-    paste(frame, sprite, W / 2, 1000)
+    fade = float(np.clip((age - SENSES_INTRO - SENSES_STEP * step) / 0.3, 0, 1))
+    panel(frame, W / 2 - sprite.shape[1] / 2 - 36, 952, W / 2 + sprite.shape[1] / 2 + 36, 1048, groups[step][2] if step else PAPER, fade)
+    paste(frame, sprite, W / 2, 1000, alpha=fade)
+
+
+REWARD_LINES = [("That's all, paid once when the match ends.", 66, YELLOW),
+                ("Nothing for scoring. Nothing for passing. Nothing for touching the ball.", 62, PAPER),
+                ("Early practice games were sudden death: the first goal wins.", 46, (190, 182, 214))]
+
+
+def reward_schedule() -> list[float]:
+    """When each reward line appears: the next waits until the one before has been read."""
+    times, at = [], 2.4
+    for text, _, _ in REWARD_LINES:
+        times.append(at)
+        at += 0.8 * reading_seconds(text)
+    return times
+
+
+def reward_seconds() -> float:
+    return reward_schedule()[-1] + reading_seconds(REWARD_LINES[-1][0]) + 0.8
 
 
 def reward_card(age: float) -> np.ndarray:
@@ -854,18 +951,28 @@ def reward_card(age: float) -> np.ndarray:
     panel(frame, 0, 0, W, 18, YELLOW)
     label(frame, "WHAT THEY'RE REWARDED FOR", W / 2, 150, 96, PAPER)
     for k, (title, value, colour) in enumerate((("WIN", "+1", (60, 184, 112)), ("DRAW", "0", (110, 100, 140)), ("LOSE", "-1", (244, 84, 60)))):
-        if age > 0.5 + 0.45 * k:
+        if age > 0.6 + 0.5 * k:
             x = W / 2 + (k - 1) * 440
             panel(frame, x - 190, 270, x + 190, 570, colour)
             label(frame, title, x, 345, 76, PAPER)
             label(frame, value, x, 475, 150, PAPER)
-    if age > 2.6:
-        label(frame, "That's all, paid once when the match ends.", W / 2, 670, 66, YELLOW)
-    if age > 4.4:
-        label(frame, "Nothing for scoring. Nothing for passing. Nothing for touching the ball.", W / 2, 775, 62, PAPER)
-    if age > 6.4:
-        label(frame, "Early practice games were sudden death: the first goal wins.", W / 2, 880, 46, (190, 182, 214))
+    y = 630
+    for (text, size, colour), at in zip(REWARD_LINES, reward_schedule()):
+        ease = float(np.clip((age - at) / 0.35, 0, 1))
+        height = len(wrap(text, size, 1700)) * size * 1.15
+        if ease > 0:
+            text_block(frame, text, W / 2, y + 20 * (1 - ease), size, colour, width=1700, anchor="mt", alpha=ease)
+        y += height + 30
     return frame
+
+
+def cast_schedule(k: int) -> float:
+    """When the k-th player card appears, left and right alternately: time to read the one before."""
+    return 0.8 + 1.9 * k
+
+
+def cast_seconds() -> float:
+    return cast_schedule(5) + 3.2
 
 
 def cast_card(teams: tuple[str, str], notes: list[str], age: float) -> np.ndarray:
@@ -877,7 +984,7 @@ def cast_card(teams: tuple[str, str], notes: list[str], age: float) -> np.ndarra
         panel(frame, x0, 70, x1, 190, kit)
         label(frame, club, (x0 + x1) / 2, 130, 84, PAPER)
         for i, (name, _) in enumerate(people):
-            if age > 0.6 + 0.8 * (2 * i + side):
+            if age > cast_schedule(2 * i + side):
                 y = 230 + 260 * i
                 panel(frame, x0, y, x1, y + 230, (52, 44, 74))
                 panel(frame, x0, y, x0 + 130, y + 230, dark)
@@ -887,20 +994,36 @@ def cast_card(teams: tuple[str, str], notes: list[str], age: float) -> np.ndarra
     return frame
 
 
+def card_schedule(lines: list[tuple[str, int, tuple]]) -> list[float]:
+    """When each line of a title card rises: the next waits until the one before has been read."""
+    times, at = [], 0.15
+    for text, size, _ in lines:
+        times.append(at)
+        at += 0.4 + len(text.split()) / WORDS_PER_SECOND * (0.6 if size >= 120 else 0.85)
+    return times
+
+
+def card_seconds(lines: list[tuple[str, int, tuple]]) -> float:
+    """Long enough to read every line, then a short pause before the cut."""
+    return card_schedule(lines)[-1] + reading_seconds(lines[-1][0]) * (0.6 if lines[-1][1] >= 120 else 1.0) + 0.9
+
+
 def title_card(lines: list[tuple[str, int, tuple]], accent: tuple, age: float, background: np.ndarray | None = None) -> np.ndarray:
-    """Centred lines of (text, size, colour) that rise into place."""
+    """Centred lines of (text, size, colour) that rise into place one after another, wrapped at phrase breaks."""
     if background is None:
         frame = np.full((H, W, 3), (36, 30, 52), np.uint8)
     else:
         frame = (background * 0.28).astype(np.uint8)
-    total = sum(size * 1.3 for _, size, _ in lines)
+    blocks = [wrap(text, size, 1700) for text, size, _ in lines]
+    total = sum(size * 1.3 * len(block) for block, (_, size, _) in zip(blocks, lines))
     y = H / 2 - total / 2
     panel(frame, 0, 0, W * min(1.0, age / 0.35), 18, accent)
-    for i, (text, size, colour) in enumerate(lines):
-        ease = 1 - (1 - np.clip((age - 0.12 * i) / 0.3, 0, 1)) ** 3
-        if ease > 0:
-            label(frame, text, W / 2, y + size * 0.65 + 40 * (1 - ease), size, colour, alpha=float(ease))
-        y += size * 1.3
+    for block, (_, size, colour), at in zip(blocks, lines, card_schedule(lines)):
+        ease = 1 - (1 - np.clip((age - at) / 0.35, 0, 1)) ** 3
+        for line in block:
+            if ease > 0:
+                label(frame, line, W / 2, y + size * 0.65 + 40 * (1 - ease), size, colour, alpha=float(ease))
+            y += size * 1.3
     return frame
 
 
