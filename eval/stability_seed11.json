@@ -1,0 +1,41 @@
+{
+  "run": "/tmp/runs/exp02/nets3_seed11/stage3",
+  "matches": 100,
+  "threshold": 0.05,
+  "steps": [
+    {
+      "from_minutes": 27.0,
+      "to_minutes": 55.2,
+      "old": "episode_000240.pt",
+      "new": "episode_000420.pt",
+      "gain": [
+        0.425,
+        0.21
+      ],
+      "improving": true
+    },
+    {
+      "from_minutes": 55.2,
+      "to_minutes": 86.4,
+      "old": "episode_000420.pt",
+      "new": "episode_000560.pt",
+      "gain": [
+        0.175,
+        0.125
+      ],
+      "improving": true
+    },
+    {
+      "from_minutes": 86.4,
+      "to_minutes": 117.4,
+      "old": "episode_000560.pt",
+      "new": "episode_000700.pt",
+      "gain": [
+        0.095,
+        0.115
+      ],
+      "improving": true
+    }
+  ],
+  "settled": false
+}
