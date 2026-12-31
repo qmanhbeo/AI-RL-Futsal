@@ -1,6 +1,7 @@
 # Stamina as a sprint reserve (31 December 2026)
 
-The default physics since commit `4ebb9ae`: `stamina_model="reserve"` and `movement="target"`.
+The default physics since commit `2f20cdc`: `stamina_model="reserve"`, `movement="target"` and
+`movement_curve=0.6`.
 The earlier physics of commit `c7cfb69` is kept: `GameConfig(stamina_model="pace", movement="push")`,
 or `--stamina-model pace --movement push` on the trainer (`PHYSICS="..."` for `exp02.sh`). With it, the
 fixed-behaviour numbers below match [STAMINA_PILOTS.md](STAMINA_PILOTS.md) exactly. Checks:
@@ -43,9 +44,10 @@ live rather than a state to climb out of.
    running itself. The gain is measured on speed smoothed over 0.4 s, as metabolic power is estimated
    from smoothed tracking data, so step-to-step wobble from exploration noise is free.
    Source: di Prampero et al. 2005 and [Osgnach et al. 2010](https://pubmed.ncbi.nlm.nih.gov/20010116/).
-6. **Choosing a pace.** The movement input's length is now a pace, a share of the top speed the player
-   can reach now, and he accelerates towards it. Before, any input over about half was a push to top
-   speed, so trained players hardly ever eased off and pacing could not be learned.
+6. **Choosing a pace.** The movement input's length now sets a pace, a share of the top speed the player
+   can reach now, and he accelerates towards it. The pace is the input's length to the power 0.6, so an
+   input of 0.43 is critical speed and 0.69 is 80% of top speed. Before, any input over about half was
+   a push to top speed, so trained players hardly ever eased off and pacing could not be learned.
 
 **Compressed time.** A match lasts two minutes instead of 40 and has no substitutes, so the time
 constants run faster than in people: the fast part about 5 times faster than Chorley's cyclists, the
@@ -104,9 +106,12 @@ player-time under 5%:
 | 3 (32 min) | pace input | 11 | 2.15, 2.00, 1.99, 2.00 | 1%, 0%, 0%, 0% | 0.40 | 0% |
 | | | 12 | 2.11, 1.93, 1.92, 1.90 | 1%, 0%, 0%, 0% | 0.46 | 0% |
 | | | 13 | 2.15, 2.00, 1.98, 1.97 | 1%, 0%, 0%, 0% | 0.42 | 0% |
-| 4 (55 min) | smoothed acceleration cost (default) | 11 | 2.37, 2.35, 2.32, 2.30 | 3%, 1%, 1%, 1% | 0.61 | 0% |
+| 4 (55 min) | smoothed acceleration cost | 11 | 2.37, 2.35, 2.32, 2.30 | 3%, 1%, 1%, 1% | 0.61 | 0% |
 | | | 12 | 2.95, 2.65, 2.60, 2.58 | 8%, 1%, 1%, 1% | 0.44 | 0% |
 | | | 13 | 2.76, 2.56, 2.49, 2.49 | 7%, 2%, 2%, 2% | 0.49 | 0% |
+| 5 (55 min) | curved pace input (default) | 11 | 2.79, 2.59, 2.55, 2.56 | 5%, 1%, 1%, 1% | 0.48 | 0% |
+| | | 12 | 2.84, 2.65, 2.57, 2.55 | 6%, 1%, 1%, 1% | 0.46 | 0% |
+| | | 13 | 2.84, 2.68, 2.64, 2.62 | 6%, 1%, 1%, 1% | 0.43 | 0% |
 
 Kicks per second stayed level in every round (0.23-0.33 throughout, no trend) and kick-offs were
 taken almost every time. In rounds 1 and 2, 77% of sampled movement inputs were above the half that
@@ -114,7 +119,7 @@ already meant top speed: players never eased off. In round 3 they did ease off, 
 wobble of speed was charged as an acceleration: replaying a round-3 snapshot with the smoothed cost
 raised last-quarter stamina from 0.41 to 0.62, speed from 2.0 to 2.3 m/s and sprinting from 0.1% to 1.1%.
 
-Round 4, the default physics: from the second quarter to the last, speed falls 2-3% and kicks stay
+Round 4: from the second quarter to the last, speed falls 2-3% and kicks stay
 level; from the first quarter to the last speed falls 3%, 13% and 10% (old pace physics 7%, old
 countdown 36%). Nobody spends time near empty (old pace physics about 40%), and players keep about
 half their reserve late in the match. Stamina is spent and refilled, but gently: 0.3-0.7 falls from
@@ -123,3 +128,11 @@ first quarter players sprint 1-2% of the time, and they run slower overall than 
 (2.3-2.6 m/s against 3.3). The fixed `interval` test shows that pacing and bursting pay under this
 physics; 37 minutes of full matches is not enough to tell whether a long run learns it. Kick-offs
 were passed over for time 10-16% of the time (none with the pace physics).
+
+Round 5, the default physics, makes a sprint easier to choose with the curved pace input. From the
+second quarter to the last, speed falls 1-4% and kicks stay level; from the first quarter to the last
+speed falls 8-10%. Play is faster than in round 4 and more alike across seeds (2.55-2.62 m/s in the
+last quarter), nobody spends time near empty, and kick-offs are taken again (4 of 560 passed over).
+Sprinting is unchanged: 5-6% of the time in the first quarter, about 1% after. With fixed behaviours
+pacing still outscores chasing (205-155 and 211-142). Whether trained players learn to bank the
+reserve for bursts is still open after 37 minutes of full matches.
