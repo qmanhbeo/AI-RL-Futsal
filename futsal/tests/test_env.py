@@ -350,3 +350,27 @@ def test_pace_model_is_still_available_and_unknown_models_are_refused():
     assert np.allclose(env.stamina, 0.2 + 10 * env.config.dt * env.config.stamina_recovery)
     with pytest.raises(ValueError):
         make_env(1, stamina_model="magic")
+
+
+def test_a_breather_restores_top_speed_but_deep_tiredness_shortens_the_burst():
+    def burst(slow_full):
+        env = make_env(1, match_seconds=60.0, pitch_length=200.0)
+        far_apart(env)
+        cfg = env.config
+        env.reserve_slow[:] = slow_full * (1 - cfg.reserve_fast_share)
+        env.stamina[:] = env.reserve_slow + cfg.reserve_fast_share  # fast part full
+        speeds = run(env, 100, 1.0)[:, 0, 0]
+        return speeds, int((speeds > 0.8 * env.top_speed).sum())  # steps spent sprinting
+    fresh, fresh_burst = burst(1.0)
+    tired, tired_burst = burst(0.1)
+    assert tired.max() > 0.95 * fresh.max()  # the same top speed ...
+    assert tired_burst < 0.8 * fresh_burst  # ... held for less long
+
+
+def test_whole_reserve_speed_part_is_still_available():
+    env = make_env(1, reserve_speed_part="whole")
+    env.stamina[:], env.reserve_slow[:] = 0.4, 0.0  # fast part full, whole reserve low
+    assert env.speed_factor()[0, 0] == pytest.approx(0.5 + 0.5 * 0.4)
+    assert make_env(1).speed_factor()[0, 0] == 1.0
+    with pytest.raises(ValueError):
+        make_env(1, reserve_speed_part="legs")

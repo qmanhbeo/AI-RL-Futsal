@@ -93,6 +93,8 @@ def measure(actors, matches: int, seed: int, config: GameConfig) -> dict:
             "mean_speed": round(float(speed[part].mean()), 2),
             "kicks_per_second": round(float(kicks[part].mean() / config.dt), 3),
             "share_under_5pct": round(float((stamina[part] < 0.05).mean()), 3),
+            # Bursts: share of player-time above 80% of fresh top speed.
+            "share_sprinting": round(float((speed[part] > 0.8 * env.top_speed).mean()), 3),
         })
     # A swing is a fall from above 0.7 to below 0.4: stamina used and refilled, not just spent.
     swings = 0

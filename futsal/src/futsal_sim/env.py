@@ -50,16 +50,21 @@ class GameConfig:
     # proportion to what is left in each, after Chorley's bi-exponential model, so a
     # short breather brings back a burst but full freshness takes a real rest.
     # The top speed and acceleration a player can reach fall in a straight line with
-    # the reserve, to reserve_empty_speed of the fresh values when it is empty (after
-    # Morton's 3-parameter model); empty, he cannot quite reach critical speed and so
-    # still recovers while running flat out, slowly.
+    # the fast part (reserve_speed_part="fast": peak sprint power recovers as
+    # phosphocreatine does, Bogdanis 1995) or with the whole reserve ("whole", as in
+    # Morton's 3-parameter model), to reserve_empty_speed of the fresh values when it
+    # is empty; then he cannot quite reach critical speed and so still recovers while
+    # running flat out, slowly. With "fast", a short breather restores a full-speed
+    # burst, and deep tiredness shows as shorter bursts: with the slow part low, a
+    # sprint drains the fast part sooner.
     critical_speed: float = 0.6  # share of top speed
     reserve_distance: float = 24.0  # metres above critical speed
     reserve_acceleration_cost: float = 0.1
     reserve_fast_share: float = 0.4
-    reserve_fast_tau: float = 5.0
-    reserve_slow_tau: float = 25.0
+    reserve_fast_tau: float = 3.0
+    reserve_slow_tau: float = 15.0
     reserve_empty_speed: float = 0.5
+    reserve_speed_part: str = "fast"
     # Pace model, per second. It refills at stamina_recovery and drains at
     # stamina_sprint_cost * pace ** stamina_exponent, where pace is speed as a
     # share of the top speed the player can reach now. A jog refills, about
@@ -132,6 +137,8 @@ class BatchFutsalEnv:
             raise ValueError(f"unknown kickoff rule: {self.config.kickoff_rule}")
         if self.config.stamina_model not in ("reserve", "pace"):
             raise ValueError(f"unknown stamina model: {self.config.stamina_model}")
+        if self.config.reserve_speed_part not in ("fast", "whole"):
+            raise ValueError(f"unknown reserve speed part: {self.config.reserve_speed_part}")
         self.n = n = n_matches
         self.rngs = [np.random.default_rng(self.config.seed + i) for i in range(n)]
         self.steps = 0
@@ -323,8 +330,13 @@ class BatchFutsalEnv:
     def speed_factor(self) -> np.ndarray:
         """Share of fresh top speed and acceleration each player can reach now."""
         cfg = self.config
-        empty = cfg.reserve_empty_speed if cfg.stamina_model == "reserve" else cfg.stamina_empty_speed
-        return empty + (1.0 - empty) * self.stamina
+        if cfg.stamina_model == "pace":
+            return cfg.stamina_empty_speed + (1.0 - cfg.stamina_empty_speed) * self.stamina
+        if cfg.reserve_speed_part == "fast":
+            level = np.clip((self.stamina - self.reserve_slow) / cfg.reserve_fast_share, 0.0, 1.0)
+        else:
+            level = self.stamina
+        return cfg.reserve_empty_speed + (1.0 - cfg.reserve_empty_speed) * level
 
     def _move_players(self, move: np.ndarray) -> None:
         cfg = self.config
