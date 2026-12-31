@@ -4,6 +4,7 @@
 # REWARD=goals pays for goals instead of the result in stage 3. The sudden-death
 # stages before it are the same either way, so that arm can share their output.
 # Stage 3 may be extended: raise STAGE3_MINUTES and run again.
+# PHYSICS="--stamina-model pace --movement push" trains on the physics of commit c7cfb69.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 networks=$1 seed=$2 out=$3
@@ -22,7 +23,7 @@ stage() { # name, total training minutes, source stage or "", then trainer optio
   left=$(python3 -c "print(max(0.0, $total - $done))")
   if [ "$left" = "0.0" ]; then return; fi
   python3 -m futsal_sim.train --out "$dir" --minutes "$left" --seed "$seed" --networks "$networks" --threads 1 \
-    --learning-rate 5e-4 --min-log-std -1.6 --entropy-coefficient 0.002 --snapshot-every 20 "${resume[@]}" "$@"
+    --learning-rate 5e-4 --min-log-std -1.6 --entropy-coefficient 0.002 --snapshot-every 20 ${PHYSICS:-} "${resume[@]}" "$@"
 }
 
 # Minutes are cumulative training time at the end of each stage.

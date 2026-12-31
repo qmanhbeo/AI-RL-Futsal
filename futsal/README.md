@@ -14,7 +14,9 @@ Results, limits and how to reproduce them: [experiment 01](docs/EXPERIMENT_01.md
 ## Design
 
 - Three players per team. Goalkeeper, defender and attacker are **starting positions only**.
-- Players are planar discs with acceleration, collisions and stamina. The ball is 3D, with gravity, bounce, drag and spin.
+- Players are planar discs with acceleration, collisions and a sprint reserve modelled on exercise
+  physiology ([stamina](docs/STAMINA_RESERVE.md)): cruising below critical speed is free, bursts spend
+  the reserve, and a breather brings a burst back. The ball is 3D, with gravity, bounce, drag and spin.
 - Seven continuous controls per player: movement x/y, kick direction x/y, power, lift and spin.
 - No scripted passes, positioning or receiving. Reward is win +1, draw 0, loss -1, and nothing else
   (`--reward goals` is an experimental alternative).

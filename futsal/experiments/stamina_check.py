@@ -118,10 +118,13 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=7000)
     parser.add_argument("--seconds", type=float, default=120.0)
     parser.add_argument("--stamina-model", choices=("reserve", "pace"), default="reserve")
+    parser.add_argument("--movement", choices=("target", "push"), default="target")
     args = parser.parse_args()
     result = measure([team_actor(args.team0), team_actor(args.team1)], args.matches, args.seed,
-                     GameConfig(match_seconds=args.seconds, stamina_model=args.stamina_model))
-    print(json.dumps({"team0": args.team0, "team1": args.team1, "stamina_model": args.stamina_model, **result},
+                     GameConfig(match_seconds=args.seconds, stamina_model=args.stamina_model,
+                                movement=args.movement))
+    print(json.dumps({"team0": args.team0, "team1": args.team1, "stamina_model": args.stamina_model,
+                      "movement": args.movement, **result},
                      indent=1))
 
 
