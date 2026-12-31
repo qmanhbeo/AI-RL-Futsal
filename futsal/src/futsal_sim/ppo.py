@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -11,8 +12,9 @@ from torch.distributions import Normal
 class ActorCritic(nn.Module):
     """Shared continuous-control policy and value baseline."""
 
-    def __init__(self, observation_size: int, action_size: int = 7, hidden_size: int = 128):
+    def __init__(self, observation_size: int, action_size: int = 7, hidden_size: int = 64, min_log_std: float = -3.0):
         super().__init__()
+        self.min_log_std = min_log_std  # keeps some exploration alive late in training
         self.actor = nn.Sequential(
             nn.Linear(observation_size, hidden_size), nn.Tanh(),
             nn.Linear(hidden_size, hidden_size), nn.Tanh(),
@@ -27,7 +29,7 @@ class ActorCritic(nn.Module):
 
     def _distribution(self, observations: torch.Tensor) -> Normal:
         mean = self.actor(observations)
-        std = self.log_std.clamp(-3.0, 0.5).exp().expand_as(mean)
+        std = self.log_std.clamp(self.min_log_std, 0.5).exp().expand_as(mean)
         return Normal(mean, std)
 
     @staticmethod
@@ -53,6 +55,44 @@ class ActorCritic(nn.Module):
         entropy = dist.entropy().sum(dim=-1)
         value = self.critic(observations).squeeze(-1)
         return log_prob, entropy, value
+
+
+class TeamPolicy(nn.Module):
+    """Controls three players with one shared network, or with one network each."""
+
+    def __init__(self, observation_size: int, action_size: int = 7, hidden_size: int = 64, networks: int = 1,
+                 min_log_std: float = -3.0):
+        super().__init__()
+        if networks not in (1, 3):
+            raise ValueError("networks must be 1 (shared) or 3 (one per player)")
+        self.players = nn.ModuleList(ActorCritic(observation_size, action_size, hidden_size, min_log_std)
+                                     for _ in range(networks))
+
+    def act(self, observations: np.ndarray, deterministic: bool = False):
+        """Observations are shaped [match, player, feature]."""
+        if len(self.players) == 1:
+            return self.players[0].act(observations, deterministic)
+        parts = [net.act(observations[:, i], deterministic) for i, net in enumerate(self.players)]
+        return tuple(np.stack(items, axis=1) for items in zip(*parts))
+
+
+def load_policy(path: str | Path) -> TeamPolicy:
+    """Load a frozen team policy from a per-team checkpoint or snapshot."""
+    checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+    from .env import BatchFutsalEnv
+    if checkpoint["observation_size"] != BatchFutsalEnv.OBSERVATION_SIZE:
+        raise ValueError(
+            f"{path} was trained on {checkpoint['observation_size']} observations but this simulator gives "
+            f"{BatchFutsalEnv.OBSERVATION_SIZE}; play checkpoints from before the stamina and kick-off change "
+            "with commit f9d50f5")
+    policy = TeamPolicy(checkpoint["observation_size"], checkpoint["action_size"], checkpoint["hidden_size"],
+                        checkpoint.get("networks", 1), checkpoint.get("min_log_std", -3.0))
+    weights = checkpoint["model_state_dict"]
+    if not any(key.startswith("players.") for key in weights):  # experiment 01 stored the shared network directly
+        weights = {f"players.0.{key}": value for key, value in weights.items()}
+    policy.load_state_dict(weights)
+    policy.eval()
+    return policy
 
 
 @dataclass

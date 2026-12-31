@@ -1,66 +1,71 @@
 # Emergent Futsal RL
 
-A CPU-first 3v3 futsal simulation. The project prioritises genuine learned behaviour over scripted football logic or a polished renderer.
+Four teams of three learn futsal on a CPU, rewarded only for the match result.
+
+![Untrained players, then a goal after 54 minutes of training](docs/exp01.gif)
+
+*Untrained players, then the same kind of network after 54 minutes. Both are recorded replays of saved checkpoints.*
+
+    pip install -e ".[dev,video]" && bash experiments/exp01.sh 7 checkpoints/exp01-seed7
+
+Results, limits and how to reproduce them: [experiment 01](docs/EXPERIMENT_01.md), and
+[experiment 02](docs/EXPERIMENT_02.md), where every player has its own network.
 
 ## Design
 
-- Three players per team: goalkeeper, defender and attacker as **starting positions only**. All players may roam.
-- Simple planar circular player bodies with acceleration, collisions and stamina. The ball has height, gravity, bounce, drag and spin.
-- Seven continuous controls per player: movement x/y, kick direction x/y, kick power, lift and spin.
-- No scripted pass/shot/dribble menu, automatic receiving, player steering or tactical rewards.
-- One shared PPO policy per team, with independent parameters across teams.
-- Match-outcome-only reward: win +1, draw 0, loss -1.
-- Headless CPU training and JSONL trajectory recording. Rendering is intentionally deferred.
+- Three players per team. Goalkeeper, defender and attacker are **starting positions only**.
+- Players are planar discs with acceleration, collisions and stamina. The ball is 3D, with gravity, bounce, drag and spin.
+- Seven continuous controls per player: movement x/y, kick direction x/y, power, lift and spin.
+- No scripted passes, positioning or receiving. Reward is win +1, draw 0, loss -1, and nothing else
+  (`--reward goals` is an experimental alternative).
+- PPO, with one network shared by a team or one per player (`--networks 3`).
+- Observations and actions are in the acting team's attacking frame, so any policy can play on either side.
+- The pitch is 30 x 16 m: 5v5 futsal's space per player, scaled to 3v3.
 
-## Quick start
+## Train
 
-From this directory:
+    python -m futsal_sim.train --minutes 5 --out checkpoints/futsal
 
-    python -m pip install -e ".[dev]"
-    pytest
-    python -m futsal_sim.match --seconds 20 --seed 7 --out runs/demo.jsonl
+Run the same command again to resume. One *episode* is a batch of complete
+matches (`--matches-per-update`) followed by one policy update. A quarter of the
+matches are played against frozen past opponents (`--historical-fraction`).
 
-Start a new short training run:
+Match-format options help early learning without touching the reward:
+`--golden-goal` ends a match at the first goal, `--random-start` randomises
+starting positions, and `--chance-fraction` starts some matches with an attacker
+near goal. `experiments/exp01.sh` shows them used as a curriculum.
 
-    python -m futsal_sim.train --minutes 5 --out checkpoints/pilot --fresh
+A run must be resumed with the settings it was started with. To change the match
+format, branch into a new directory; the source run is never modified:
 
-Run the same command again later to resume automatically from
-`checkpoints/pilot/training_state.pt`. Each invocation stops after its time
-budget, completing and checkpointing the current match before exiting.
+    python -m futsal_sim.train --minutes 5 --seconds 20 --out checkpoints/stage2 --resume checkpoints/futsal/training_state.pt
 
-Alternatively, cap the number of complete matches per invocation:
+`--fresh` requires a new run and fails if `--out` already holds one.
 
-    python -m futsal_sim.train --episodes 10 --seconds 20 --out checkpoints/pilot
+## Evaluate, record and render
 
-An explicit resume path is also supported:
+    python -m futsal_sim.evaluate --team0 A.pt --team1 B.pt --matches 100
+    python -m futsal_sim.ladder --run checkpoints/futsal --episodes 0 60 120
+    python -m futsal_sim.match --team0 A.pt --team1 B.pt --seconds 120 --seed 7 --out runs/match.jsonl
+    python -m futsal_sim.highlights --team0 A.pt --team1 B.pt --matches 20 --out runs/highlights
+    python -m futsal_sim.tournament --team ember A.pt --team tide B.pt --team volt C.pt --team grove D.pt --out runs/cup
+    python -m futsal_sim.render --replay runs/match.jsonl --out runs/match.mp4
 
-    python -m futsal_sim.train --episodes 10 --seconds 20 --out checkpoints/pilot --resume checkpoints/pilot/training_state.pt
-
-Use a **new output directory** with `--fresh`; the trainer refuses to mix a fresh run with an existing authoritative checkpoint, log and snapshots.
-
-Evaluate two frozen policies on repeatable seeds:
-
-    python -m futsal_sim.evaluate --team0 checkpoints/pilot/team0.pt --team1 checkpoints/pilot/team1.pt --matches 20 --seconds 120
-
-Snapshots are written under `checkpoints/pilot/opponents/teamN/` every 10 episodes by default. Change this with `--snapshot-every N`, or disable with `--snapshot-every 0`.
+Snapshots are in `opponents/teamN/episode_NNNNNN.pt`; episode 0 is the untrained
+policy. Replays start with a header naming the checkpoint hashes and seed. The
+renderer needs `ffmpeg` and only reads replays: legs, dust and trails are
+decoration, but positions, kicks, stamina and scores are recorded.
 
 ## Checkpoint and recovery guarantees
 
-The combined `training_state.pt` is authoritative and stores both teams'
-policies and optimizers, training configuration, the latest completed match
-record, and Python, NumPy, PyTorch and environment RNG states. Checkpoints are
-written to a temporary file in the destination directory and atomically
-replaced. The JSONL log is reconciled from the latest checkpoint on resume,
-covering a crash after checkpoint replacement but before the corresponding log
-append. Only complete matches are used for updates and checkpoints.
+`training_state.pt` is authoritative. It holds both teams' policies and
+optimizers, all random generator states, settings and the code commit, and is
+replaced atomically. Only complete matches are used for updates. After a crash,
+resuming repairs the log, team files and snapshots, and gives the same result as
+an uninterrupted run; tests cover this. Log records newer than a restored
+checkpoint move to `training.discarded.jsonl`. Back up run directories yourself.
 
-These guarantees protect normal process interruption and the checkpoint/log
-write window; they are not a substitute for backing up experiment directories.
+## Limitations
 
-## Honest limitations
-
-This is a first baseline, not a finished football simulator. Player bodies are planar discs, not articulated 3D characters; the ball has a vertical dimension. Goal posts/net geometry, goalkeeper hand handling, fouls, cards, substitutions, historical-opponent training, four-team tournament infrastructure and a video renderer are not implemented. The current training loop is two-team self-play, not the final four-team competition.
-
-The training reward contains only terminal match outcomes. Evaluation metrics and saved trajectories are diagnostics, not reward shaping.
-
-No behaviour should be described as learned until an identified checkpoint produces it in a recorded match and it survives evaluation against frozen opponents.
+No articulated bodies, goalkeeper handling, posts that deflect the ball, fouls or
+substitutions. Results come from two training seeds.

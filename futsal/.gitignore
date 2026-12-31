@@ -6,3 +6,4 @@ venv/
 checkpoints/
 runs/
 *.pt
+*.egg-info/
