@@ -27,7 +27,7 @@ The test suite covers environment physics and rewards, PPO updates, fresh-run is
 
 See [EXPERIMENT_01.md](EXPERIMENT_01.md). Open questions:
 
-- Does longer training produce a goalkeeper, or does the physics make one pointless?
+- Answered in [EXPERIMENT_02.md](EXPERIMENT_02.md): goalkeepers do emerge.
 - Are team-mates' consecutive kicks deliberate passes?
 - Do Ember's and Tide's different shapes recur across more seeds?
 
