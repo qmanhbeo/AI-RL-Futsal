@@ -1,0 +1,14 @@
+[
+ {
+  "from_minutes": 90,
+  "to_minutes": 120,
+  "old": "episode_000580.pt",
+  "new": "episode_000720.pt",
+  "matches": 400,
+  "gain": [
+   0.105,
+   0.18
+  ],
+  "improving": true
+ }
+]
