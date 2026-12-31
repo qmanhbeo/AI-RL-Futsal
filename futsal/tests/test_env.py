@@ -374,3 +374,17 @@ def test_whole_reserve_speed_part_is_still_available():
     assert make_env(1).speed_factor()[0, 0] == 1.0
     with pytest.raises(ValueError):
         make_env(1, reserve_speed_part="legs")
+
+
+def test_movement_input_chooses_a_pace_and_push_movement_is_still_available():
+    def settle(mx, **kwargs):
+        env = make_env(1, match_seconds=60.0, pitch_length=200.0, **kwargs)
+        far_apart(env)
+        return run(env, 30, mx)[-1, 0, 0], env
+    half, env = settle(0.5)
+    assert half == pytest.approx(0.5 * env.top_speed, rel=0.02)  # half input, half pace
+    assert half < env.config.critical_speed * env.top_speed  # which is sustainable
+    pushed, env = settle(0.5, movement="push")
+    assert pushed > 0.8 * env.top_speed  # the old push reaches near top speed at half input
+    with pytest.raises(ValueError):
+        make_env(1, movement="teleport")

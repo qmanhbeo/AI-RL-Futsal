@@ -75,6 +75,11 @@ class GameConfig:
     stamina_sprint_cost: float = 0.219
     stamina_exponent: float = 3.0
     stamina_empty_speed: float = 0.75
+    # "target": the length of the movement input chooses a pace, a share of the top
+    # speed the player can reach now, and he accelerates towards it, so easing off is
+    # as easy to choose as sprinting. "push" (commit c7cfb69): the input is a push, and
+    # any input over about half reaches top speed.
+    movement: str = "target"
     kickoff_position_noise: float = 0.2
     ball_start_noise: float = 0.4
     # Ball motion and body contacts are integrated in substeps: at 16 m/s a
@@ -137,6 +142,8 @@ class BatchFutsalEnv:
             raise ValueError(f"unknown kickoff rule: {self.config.kickoff_rule}")
         if self.config.stamina_model not in ("reserve", "pace"):
             raise ValueError(f"unknown stamina model: {self.config.stamina_model}")
+        if self.config.movement not in ("target", "push"):
+            raise ValueError(f"unknown movement: {self.config.movement}")
         if self.config.reserve_speed_part not in ("fast", "whole"):
             raise ValueError(f"unknown reserve speed part: {self.config.reserve_speed_part}")
         self.n = n = n_matches
@@ -343,7 +350,15 @@ class BatchFutsalEnv:
         move = move / np.maximum(1.0, np.linalg.norm(move, axis=2, keepdims=True))
         speed_factor = self.speed_factor()[:, :, None]
         before = np.einsum("...k,...k->...", self.player_vel, self.player_vel)
-        self.player_vel += move * (cfg.player_acceleration * speed_factor) * cfg.dt
+        if cfg.movement == "target":
+            # Head for the chosen velocity (before drag), changing by at most the acceleration.
+            wanted = move * (self.top_speed * speed_factor / cfg.player_drag)
+            change = wanted - self.player_vel
+            size = np.linalg.norm(change, axis=2, keepdims=True)
+            most = cfg.player_acceleration * speed_factor * cfg.dt
+            self.player_vel += change * np.minimum(1.0, most / np.maximum(size, 1e-8))
+        else:
+            self.player_vel += move * (cfg.player_acceleration * speed_factor) * cfg.dt
         speed = np.linalg.norm(self.player_vel, axis=2, keepdims=True)
         self.player_vel *= np.minimum(1.0, cfg.player_max_speed * speed_factor / np.maximum(speed, 1e-8))
         self.player_vel *= cfg.player_drag
