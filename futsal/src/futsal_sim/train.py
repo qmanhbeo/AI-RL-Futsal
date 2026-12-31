@@ -248,7 +248,7 @@ def train(args: argparse.Namespace) -> None:
 
     config = GameConfig(match_seconds=args.seconds, seed=args.seed,
                         golden_goal=args.golden_goal, reward=args.reward, random_start=args.random_start,
-                        chance_fraction=args.chance_fraction)
+                        chance_fraction=args.chance_fraction, stamina_model=getattr(args, "stamina_model", "reserve"))
     env = BatchFutsalEnv(args.matches_per_update, config)
     version = code_version()
     historical_matches = int(args.matches_per_update * args.historical_fraction / 2)
@@ -420,6 +420,8 @@ def main() -> None:
                         help="share of matches played against frozen past opponents")
     parser.add_argument("--reward", choices=["result", "goals"], default="result",
                         help="pay for the match result, or for each goal scored and conceded")
+    parser.add_argument("--stamina-model", choices=["reserve", "pace"], default="reserve",
+                        help="reserve: sprint reserve above critical speed; pace: the model of commit c7cfb69")
     parser.add_argument("--golden-goal", action="store_true", help="training matches end at the first goal")
     parser.add_argument("--random-start", action="store_true", help="start training matches from random positions")
     parser.add_argument("--chance-fraction", type=float, default=0.0,

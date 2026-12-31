@@ -19,10 +19,8 @@ import argparse
 import json
 
 import numpy as np
-import torch
 
 from futsal_sim.env import BatchFutsalEnv, GameConfig
-from futsal_sim.ppo import load_policy
 
 
 def fixed(kind: str, sprint_radius: float = 6.0):
@@ -45,6 +43,7 @@ def fixed(kind: str, sprint_radius: float = 6.0):
 def team_actor(spec: str):
     if spec in ("chase", "pacer", "idle"):
         return fixed(spec)
+    from futsal_sim.ppo import load_policy  # needs torch; fixed behaviours do not
     policy = load_policy(spec)
     return lambda obs: policy.act(obs)[0]
 
@@ -55,7 +54,11 @@ def pending(env) -> np.ndarray:
 
 
 def measure(actors, matches: int, seed: int, config: GameConfig) -> dict:
-    torch.manual_seed(seed)
+    try:
+        import torch
+        torch.manual_seed(seed)
+    except ImportError:  # fixed behaviours need no torch
+        pass
     env = BatchFutsalEnv(matches, config)
     env.reset(range(seed, seed + matches))
     steps = config.max_steps
@@ -112,10 +115,12 @@ def main() -> None:
     parser.add_argument("--matches", type=int, default=40)
     parser.add_argument("--seed", type=int, default=7000)
     parser.add_argument("--seconds", type=float, default=120.0)
+    parser.add_argument("--stamina-model", choices=("reserve", "pace"), default="reserve")
     args = parser.parse_args()
     result = measure([team_actor(args.team0), team_actor(args.team1)], args.matches, args.seed,
-                     GameConfig(match_seconds=args.seconds))
-    print(json.dumps({"team0": args.team0, "team1": args.team1, **result}, indent=1))
+                     GameConfig(match_seconds=args.seconds, stamina_model=args.stamina_model))
+    print(json.dumps({"team0": args.team0, "team1": args.team1, "stamina_model": args.stamina_model, **result},
+                     indent=1))
 
 
 if __name__ == "__main__":

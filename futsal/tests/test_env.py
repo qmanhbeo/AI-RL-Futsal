@@ -21,7 +21,7 @@ def kick(env, player, **controls):
 
 def test_shapes_and_finite_observations():
     env = make_env(3)
-    assert env.observe().shape == (3, 6, BatchFutsalEnv.OBSERVATION_SIZE) == (3, 6, 51)
+    assert env.observe().shape == (3, 6, BatchFutsalEnv.OBSERVATION_SIZE) == (3, 6, 52)
     rewards, finished = env.step(np.zeros((3, 6, 7)))
     assert rewards.shape == (3, 2) and not finished.any()
     assert np.isfinite(env.observe()).all()
@@ -121,8 +121,8 @@ def run(env, steps, mx):
     return np.array(speeds)
 
 
-def test_sprinting_empties_stamina_in_about_eight_seconds():
-    env = make_env(1, match_seconds=60.0, pitch_length=200.0)
+def test_pace_model_sprinting_empties_stamina_in_about_eight_seconds():
+    env = make_env(1, match_seconds=60.0, pitch_length=200.0, stamina_model="pace")
     env.player_pos[0] = [[-95, -6], [-95, 0], [-95, 6], [95, -6], [95, 0], [95, 6]]  # the two teams run apart
     steps = 0
     while env.stamina[0, 0] > 0.05 and steps < 400:  # it settles just above zero
@@ -131,7 +131,7 @@ def test_sprinting_empties_stamina_in_about_eight_seconds():
     assert 6.0 < steps * env.config.dt < 11.0
 
 
-def test_jogging_refills_and_a_cruise_roughly_breaks_even():
+def test_pace_model_jogging_refills_and_a_cruise_roughly_breaks_even():
     cfg = GameConfig()
     top = cfg.player_max_speed * cfg.player_drag
     rate = lambda speed: cfg.stamina_recovery - cfg.stamina_sprint_cost * (speed / top) ** cfg.stamina_exponent
@@ -141,8 +141,8 @@ def test_jogging_refills_and_a_cruise_roughly_breaks_even():
     assert 6 < -1 / rate(top) < 10  # flat out empties it in six to ten seconds
 
 
-def test_empty_players_are_slowed_not_stopped():
-    env = make_env(2, match_seconds=20.0)
+def test_pace_model_empty_players_are_slowed_not_stopped():
+    env = make_env(2, match_seconds=20.0, stamina_model="pace")
     env.player_pos[:] = [[-10, -6], [-10, 0], [-10, 6], [10, -6], [10, 0], [10, 6]]
     env.stamina[1] = 0.0
     speeds = run(env, 15, 1.0)
@@ -151,8 +151,8 @@ def test_empty_players_are_slowed_not_stopped():
     assert env.stamina[0, 0] < 1.0  # sprinting cost something
 
 
-def test_standing_still_recovers_stamina():
-    env = make_env(1, match_seconds=20.0)
+def test_pace_model_standing_still_recovers_stamina():
+    env = make_env(1, match_seconds=20.0, stamina_model="pace")
     env.stamina[:] = 0.2
     run(env, 50, 0.0)
     assert np.allclose(env.stamina, 0.2 + 50 * env.config.dt * env.config.stamina_recovery)
@@ -182,6 +182,8 @@ def test_teams_are_mirror_images():
     env.ball_spin[1] = -env.ball_spin[0]
     env.stamina[0] = rng.uniform(0.2, 1.0, size=6)
     env.stamina[1] = env.stamina[0, swap]
+    env.reserve_slow[0] = env.stamina[0] * 0.5
+    env.reserve_slow[1] = env.reserve_slow[0, swap]
     for _ in range(3):
         observations = env.observe()
         assert np.allclose(observations[0], observations[1, swap], atol=1e-6)
@@ -256,3 +258,95 @@ def test_coin_toss_decides_the_opening_kickoff():
     assert (either.kickoff_team == -1).all()
     concede(either, scorer=0)
     assert either.kickoff_team[0] == -1
+
+
+# The sprint reserve (default stamina model).
+
+def far_apart(env):
+    env.player_pos[0] = [[-95, -6], [-95, 0], [-95, 6], [95, -6], [95, 0], [95, 6]]
+
+
+def test_running_at_critical_speed_costs_nothing_and_above_it_costs():
+    env = make_env(1, match_seconds=60.0, pitch_length=200.0)
+    far_apart(env)
+    critical = env.config.critical_speed * env.top_speed
+    for speed, spends in ((critical * 0.98, False), (critical * 1.3, True)):
+        env.stamina[:], env.reserve_slow[:] = 1.0, 1.0 - env.config.reserve_fast_share
+        env.player_vel[0] = [[speed, 0.0]] * 6
+        before = env.player_vel[0, 0, 0] ** 2
+        # Replace the step's movement with a steady run: same speed before and after.
+        env._update_reserve(np.full((1, 6), before))
+        assert (env.stamina[0, 0] < 1.0) == spends
+
+
+def test_flat_out_drain_follows_distance_above_critical_speed():
+    env = make_env(1)
+    cfg = env.config
+    env.player_vel[0] = [[env.top_speed, 0.0]] * 6
+    env._update_reserve(np.full((1, 6), env.top_speed ** 2))
+    expected = (1 - cfg.critical_speed) * env.top_speed * cfg.dt / cfg.reserve_distance
+    assert 1.0 - env.stamina[0, 0] == pytest.approx(expected)
+    # Both parts are spent in proportion to what they hold.
+    assert env.reserve_slow[0, 0] / env.stamina[0, 0] == pytest.approx(1 - cfg.reserve_fast_share)
+
+
+def test_speeding_up_costs_more_than_cruising():
+    env = make_env(1)
+    cfg = env.config
+    env.player_vel[0] = [[env.top_speed, 0.0]] * 6
+    env._update_reserve(np.zeros((1, 6)))  # standstill to top speed in one go
+    start_cost = 1.0 - env.stamina[0, 0]
+    cruise_cost = (1 - cfg.critical_speed) * env.top_speed * cfg.dt / cfg.reserve_distance
+    assert start_cost == pytest.approx(cfg.reserve_acceleration_cost + cruise_cost)
+
+
+def test_flat_out_sprint_slows_towards_critical_speed_but_not_to_a_stop():
+    env = make_env(1, match_seconds=60.0, pitch_length=200.0)
+    far_apart(env)
+    speeds = run(env, 300, 1.0)[:, 0, 0]
+    critical = env.config.critical_speed * env.top_speed
+    assert speeds[10] > 0.85 * env.top_speed  # a fresh burst reaches near top speed
+    assert critical * 0.9 < speeds[-1] < critical * 1.1  # 30 s later: about critical speed
+    assert 0.1 < env.stamina[0, 0] < 0.4  # flat out, it settles low but above empty
+
+
+def test_empty_players_reach_the_empty_speed_and_still_recover_running():
+    env = make_env(1, match_seconds=60.0, pitch_length=200.0)
+    far_apart(env)
+    env.stamina[:], env.reserve_slow[:] = 0.0, 0.0
+    speeds = run(env, 3, 1.0)[:, 0, 0]
+    assert speeds[-1] < env.config.reserve_empty_speed * env.top_speed * 1.05
+    assert env.stamina[0, 0] > 0.0  # below critical speed, even flat out refills it
+
+
+def test_standing_refills_the_fast_part_first_and_faster_than_jogging():
+    def rest(mx, seconds):
+        env = make_env(1, match_seconds=60.0, pitch_length=200.0)
+        far_apart(env)
+        env.stamina[:], env.reserve_slow[:] = 0.0, 0.0
+        run(env, int(seconds / env.config.dt), mx)
+        return env
+    cfg = GameConfig()
+    standing = rest(0.0, 10.0)
+    fast = standing.stamina[0, 0] - standing.reserve_slow[0, 0]
+    assert fast > 0.8 * cfg.reserve_fast_share  # ten seconds bring back most of a burst
+    assert standing.reserve_slow[0, 0] < 0.5 * (1 - cfg.reserve_fast_share)  # but not full freshness
+    jogging = rest(0.15, 10.0)  # about a third of critical speed
+    assert 0.0 < jogging.stamina[0, 0] < standing.stamina[0, 0]
+    assert rest(0.0, 120.0).stamina[0, 0] > 0.98
+
+
+def test_observation_shows_own_slow_reserve():
+    env = make_env(1)
+    env.reserve_slow[0, 0] = 0.5 * (1 - env.config.reserve_fast_share)
+    assert env.observe()[0, 0, 51] == pytest.approx(0.5)
+    assert env.observe()[0, 1, 51] == pytest.approx(1.0)
+
+
+def test_pace_model_is_still_available_and_unknown_models_are_refused():
+    env = make_env(1, stamina_model="pace")
+    env.stamina[:] = 0.2
+    run(env, 10, 0.0)
+    assert np.allclose(env.stamina, 0.2 + 10 * env.config.dt * env.config.stamina_recovery)
+    with pytest.raises(ValueError):
+        make_env(1, stamina_model="magic")

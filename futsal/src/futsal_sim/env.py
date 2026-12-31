@@ -34,7 +34,33 @@ class GameConfig:
     kick_speed_min: float = 3.0
     kick_speed_max: float = 16.0
     kick_lift_max: float = 7.5
-    # Stamina, per second. It refills at stamina_recovery and drains at
+    # Stamina. "reserve" (default) is a sprint reserve above critical speed, after
+    # exercise physiology; "pace" is the earlier model of commit c7cfb69, kept so its
+    # runs can be reproduced. Times are compressed: a match lasts two minutes, not forty.
+    stamina_model: str = "reserve"
+    # Reserve model. Running at or below critical speed is sustainable. Effort above
+    # it spends a reserve of reserve_distance metres (D', the running form of W'),
+    # and speeding up costs extra, as accelerating is like running uphill: a start
+    # from standstill to top speed spends reserve_acceleration_cost of a full reserve.
+    # Below critical speed the reserve refills exponentially, faster the further
+    # below it a player runs: standing refills quickest, cruising near it hardly at all
+    # (time constant tau / (1 - effort / critical speed), as in Skiba's W'bal). The
+    # reserve has a fast part (reserve_fast_share, like phosphocreatine, tau
+    # reserve_fast_tau standing) and a slow part (tau reserve_slow_tau), both spent in
+    # proportion to what is left in each, after Chorley's bi-exponential model, so a
+    # short breather brings back a burst but full freshness takes a real rest.
+    # The top speed and acceleration a player can reach fall in a straight line with
+    # the reserve, to reserve_empty_speed of the fresh values when it is empty (after
+    # Morton's 3-parameter model); empty, he cannot quite reach critical speed and so
+    # still recovers while running flat out, slowly.
+    critical_speed: float = 0.6  # share of top speed
+    reserve_distance: float = 24.0  # metres above critical speed
+    reserve_acceleration_cost: float = 0.1
+    reserve_fast_share: float = 0.4
+    reserve_fast_tau: float = 5.0
+    reserve_slow_tau: float = 25.0
+    reserve_empty_speed: float = 0.5
+    # Pace model, per second. It refills at stamina_recovery and drains at
     # stamina_sprint_cost * pace ** stamina_exponent, where pace is speed as a
     # share of the top speed the player can reach now. A jog refills, about
     # three-quarter pace breaks even and only sprints cost: about 8 s flat out
@@ -93,8 +119,9 @@ class BatchFutsalEnv:
     ACTION_SIZE = 7
     # own(5) + ball(7) + two teammates(10) + three opponents with stamina(15)
     # + score/time/possession/restart/whose kick-off(5)
-    # + direction and closeness of ball, opponent goal and own goal(9) = 51
-    OBSERVATION_SIZE = 51
+    # + direction and closeness of ball, opponent goal and own goal(9)
+    # + the slow part of its own reserve(1) = 52
+    OBSERVATION_SIZE = 52
     SIDE = np.array([1.0, 1.0, 1.0, -1.0, -1.0, -1.0])
 
     def __init__(self, n_matches: int, config: GameConfig | None = None):
@@ -103,13 +130,16 @@ class BatchFutsalEnv:
             raise ValueError(f"unknown reward: {self.config.reward}")
         if self.config.kickoff_rule not in ("conceding", "either"):
             raise ValueError(f"unknown kickoff rule: {self.config.kickoff_rule}")
+        if self.config.stamina_model not in ("reserve", "pace"):
+            raise ValueError(f"unknown stamina model: {self.config.stamina_model}")
         self.n = n = n_matches
         self.rngs = [np.random.default_rng(self.config.seed + i) for i in range(n)]
         self.steps = 0
         self.score = np.zeros((n, 2), dtype=np.int64)
         self.player_pos = np.zeros((n, 6, 2))
         self.player_vel = np.zeros((n, 6, 2))
-        self.stamina = np.ones((n, 6))
+        self.stamina = np.ones((n, 6))  # the whole reserve, 0-1
+        self.reserve_slow = np.zeros((n, 6))  # its slow part, 0 to 1 - reserve_fast_share
         self.kick_timer = np.zeros((n, 6))
         self.ball_pos = np.zeros((n, 3))
         self.ball_vel = np.zeros((n, 3))
@@ -145,6 +175,7 @@ class BatchFutsalEnv:
         self.steps = 0
         self.score[:] = 0
         self.stamina[:] = 1.0
+        self.reserve_slow[:] = 1.0 - cfg.reserve_fast_share
         self.kick_timer[:] = 0.0
         self.player_vel[:] = 0.0
         self.ball_vel[:] = 0.0
@@ -244,6 +275,12 @@ class BatchFutsalEnv:
             reach = np.linalg.norm(offset, axis=2)
             out[:, :, 42 + 3 * k:44 + 3 * k] = offset / np.maximum(reach, 1e-6)[..., None]
             out[:, :, 44 + 3 * k] = np.exp(-reach / 3.0)
+        # How full the slow part of its own reserve is: a player can feel the
+        # difference between a short-term and a deep tiredness, rivals cannot see it.
+        if cfg.stamina_model == "reserve":
+            out[:, :, 51] = self.reserve_slow / (1.0 - cfg.reserve_fast_share)
+        else:
+            out[:, :, 51] = self.stamina
         return out
 
     def step(self, actions: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -283,25 +320,65 @@ class BatchFutsalEnv:
             result = np.sign(self.score[:, 0] - self.score[:, 1]) * finished
         return np.stack([result, -result], axis=1).astype(np.float32), finished
 
+    def speed_factor(self) -> np.ndarray:
+        """Share of fresh top speed and acceleration each player can reach now."""
+        cfg = self.config
+        empty = cfg.reserve_empty_speed if cfg.stamina_model == "reserve" else cfg.stamina_empty_speed
+        return empty + (1.0 - empty) * self.stamina
+
     def _move_players(self, move: np.ndarray) -> None:
         cfg = self.config
         move = move / np.maximum(1.0, np.linalg.norm(move, axis=2, keepdims=True))
-        speed_factor = (cfg.stamina_empty_speed + (1.0 - cfg.stamina_empty_speed) * self.stamina)[:, :, None]
+        speed_factor = self.speed_factor()[:, :, None]
+        before = np.einsum("...k,...k->...", self.player_vel, self.player_vel)
         self.player_vel += move * (cfg.player_acceleration * speed_factor) * cfg.dt
         speed = np.linalg.norm(self.player_vel, axis=2, keepdims=True)
         self.player_vel *= np.minimum(1.0, cfg.player_max_speed * speed_factor / np.maximum(speed, 1e-8))
         self.player_vel *= cfg.player_drag
         self.player_pos += self.player_vel * cfg.dt
 
-        # The cost follows how hard a player actually runs, steeply: his speed as a
-        # share of the top speed he can reach now. Movement input is no measure of
-        # effort, because top speed is reachable with about half of it.
-        pace = np.linalg.norm(self.player_vel, axis=2) / (self.top_speed * speed_factor[..., 0])
-        change = cfg.stamina_recovery - cfg.stamina_sprint_cost * pace ** cfg.stamina_exponent
-        np.clip(self.stamina + change * cfg.dt, 0.0, 1.0, out=self.stamina)
+        if cfg.stamina_model == "reserve":
+            self._update_reserve(before)
+        else:
+            # The cost follows how hard a player actually runs, steeply: his speed as a
+            # share of the top speed he can reach now. Movement input is no measure of
+            # effort, because top speed is reachable with about half of it.
+            pace = np.linalg.norm(self.player_vel, axis=2) / (self.top_speed * speed_factor[..., 0])
+            change = cfg.stamina_recovery - cfg.stamina_sprint_cost * pace ** cfg.stamina_exponent
+            np.clip(self.stamina + change * cfg.dt, 0.0, 1.0, out=self.stamina)
 
         limit = np.array([cfg.pitch_length / 2, cfg.pitch_width / 2]) - cfg.player_radius
         np.clip(self.player_pos, -limit, limit, out=self.player_pos)
+
+    def effort(self, speed_squared_before: np.ndarray) -> np.ndarray:
+        """Effort this step as an equivalent steady speed, m/s.
+
+        Running speed plus the cost of any gain in speed: metabolic power is
+        energy cost times speed, and accelerating raises the cost as running
+        uphill does (di Prampero 2005). Here the gain in kinetic energy is charged
+        so that a standing start to top speed spends reserve_acceleration_cost of a
+        full reserve. Slowing down costs nothing beyond the running itself.
+        """
+        cfg = self.config
+        after = np.einsum("...k,...k->...", self.player_vel, self.player_vel)
+        gain = np.maximum(0.0, after - speed_squared_before) / self.top_speed ** 2
+        return np.sqrt(after) + gain * cfg.reserve_acceleration_cost * cfg.reserve_distance / cfg.dt
+
+    def _update_reserve(self, speed_squared_before: np.ndarray) -> None:
+        cfg = self.config
+        critical = cfg.critical_speed * self.top_speed
+        effort = self.effort(speed_squared_before)
+        slow_cap = 1.0 - cfg.reserve_fast_share
+        slow, fast = self.reserve_slow, self.stamina - self.reserve_slow
+        # Above critical speed: spend the reserve, from each part in proportion to what is left in it.
+        spend = np.maximum(0.0, effort - critical) * cfg.dt / cfg.reserve_distance
+        keep = np.where(self.stamina > 1e-12, np.maximum(0.0, 1.0 - spend / np.maximum(self.stamina, 1e-12)), 0.0)
+        # Below it: each part refills towards full, faster the further below critical speed.
+        ease = np.maximum(0.0, 1.0 - effort / critical) * cfg.dt
+        fast = np.where(spend > 0.0, fast * keep, cfg.reserve_fast_share - (cfg.reserve_fast_share - fast) * np.exp(-ease / cfg.reserve_fast_tau))
+        slow = np.where(spend > 0.0, slow * keep, slow_cap - (slow_cap - slow) * np.exp(-ease / cfg.reserve_slow_tau))
+        self.reserve_slow[:] = np.clip(slow, 0.0, slow_cap)
+        self.stamina[:] = np.clip(self.reserve_slow + np.clip(fast, 0.0, cfg.reserve_fast_share), 0.0, 1.0)
 
     def _resolve_player_collisions(self) -> None:
         min_dist = 2.0 * self.config.player_radius
@@ -485,6 +562,7 @@ class BatchFutsalEnv:
             "player_positions": self.player_pos[m].tolist(),
             "player_velocities": self.player_vel[m].tolist(),
             "stamina": self.stamina[m].tolist(),
+            "reserve_slow": self.reserve_slow[m].tolist(),
             "ball_position": self.ball_pos[m].tolist(),
             "ball_velocity": self.ball_vel[m].tolist(),
             "ball_spin": float(self.ball_spin[m]),

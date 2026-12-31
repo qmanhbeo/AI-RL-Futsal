@@ -884,6 +884,8 @@ def paced(config: dict) -> bool:
 
 
 def observation_count(config: dict) -> int:
+    if "stamina_model" in config:  # the sprint reserve added how full its slow part is
+        return 52
     return 51 if paced(config) else 47  # experiment 02 and earlier saw 47 numbers
 
 

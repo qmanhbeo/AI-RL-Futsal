@@ -83,8 +83,8 @@ def load_policy(path: str | Path) -> TeamPolicy:
     if checkpoint["observation_size"] != BatchFutsalEnv.OBSERVATION_SIZE:
         raise ValueError(
             f"{path} was trained on {checkpoint['observation_size']} observations but this simulator gives "
-            f"{BatchFutsalEnv.OBSERVATION_SIZE}; play checkpoints from before the stamina and kick-off change "
-            "with commit f9d50f5")
+            f"{BatchFutsalEnv.OBSERVATION_SIZE}; play 47-observation checkpoints "
+            "(experiment 02 and earlier) with commit f9d50f5 and 51-observation ones with commit c7cfb69")
     policy = TeamPolicy(checkpoint["observation_size"], checkpoint["action_size"], checkpoint["hidden_size"],
                         checkpoint.get("networks", 1), checkpoint.get("min_log_std", -3.0))
     weights = checkpoint["model_state_dict"]
