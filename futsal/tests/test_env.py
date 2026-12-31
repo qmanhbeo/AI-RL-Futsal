@@ -273,6 +273,7 @@ def test_running_at_critical_speed_costs_nothing_and_above_it_costs():
     for speed, spends in ((critical * 0.98, False), (critical * 1.3, True)):
         env.stamina[:], env.reserve_slow[:] = 1.0, 1.0 - env.config.reserve_fast_share
         env.player_vel[0] = [[speed, 0.0]] * 6
+        env.smooth_speed[:] = speed
         before = env.player_vel[0, 0, 0] ** 2
         # Replace the step's movement with a steady run: same speed before and after.
         env._update_reserve(np.full((1, 6), before))
@@ -283,6 +284,7 @@ def test_flat_out_drain_follows_distance_above_critical_speed():
     env = make_env(1)
     cfg = env.config
     env.player_vel[0] = [[env.top_speed, 0.0]] * 6
+    env.smooth_speed[:] = env.top_speed
     env._update_reserve(np.full((1, 6), env.top_speed ** 2))
     expected = (1 - cfg.critical_speed) * env.top_speed * cfg.dt / cfg.reserve_distance
     assert 1.0 - env.stamina[0, 0] == pytest.approx(expected)
@@ -291,13 +293,29 @@ def test_flat_out_drain_follows_distance_above_critical_speed():
 
 
 def test_speeding_up_costs_more_than_cruising():
-    env = make_env(1)
+    env = make_env(1, reserve_smoothing=0.0)
     cfg = env.config
     env.player_vel[0] = [[env.top_speed, 0.0]] * 6
     env._update_reserve(np.zeros((1, 6)))  # standstill to top speed in one go
     start_cost = 1.0 - env.stamina[0, 0]
     cruise_cost = (1 - cfg.critical_speed) * env.top_speed * cfg.dt / cfg.reserve_distance
     assert start_cost == pytest.approx(cfg.reserve_acceleration_cost + cruise_cost)
+
+
+def test_smoothed_acceleration_cost_charges_real_speed_ups_not_jitter():
+    def cost(speeds):
+        env = make_env(1)
+        for v in speeds:
+            env.player_vel[0] = [[v, 0.0]] * 6
+            env._update_reserve(np.zeros((1, 6)))
+        return 1.0 - env.stamina[0, 0], env
+    _, env = cost([0.0])
+    critical = env.config.critical_speed * env.top_speed
+    start, _ = cost(np.linspace(0.0, critical, 10).tolist() + [critical] * 30)
+    assert 0.6 * env.config.reserve_acceleration_cost * 0.6 ** 2 < start  # most of the speed-up is charged
+    steady = [0.5 * critical] * 60
+    jitter = [0.5 * critical + (0.4 if k % 2 else -0.4) for k in range(60)]
+    assert cost(jitter)[0] < cost(steady)[0] + 0.01  # wobbling around a pace is about free
 
 
 def test_flat_out_sprint_slows_towards_critical_speed_but_not_to_a_stop():

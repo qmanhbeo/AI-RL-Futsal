@@ -65,6 +65,10 @@ class GameConfig:
     reserve_slow_tau: float = 15.0
     reserve_empty_speed: float = 0.5
     reserve_speed_part: str = "fast"
+    # The acceleration cost is charged on speed smoothed over this many seconds, as
+    # metabolic power is estimated from smoothed tracking data: step-to-step jitter
+    # from exploration noise costs nothing, a real speed-up does. 0 charges raw speed.
+    reserve_smoothing: float = 0.4
     # Pace model, per second. It refills at stamina_recovery and drains at
     # stamina_sprint_cost * pace ** stamina_exponent, where pace is speed as a
     # share of the top speed the player can reach now. A jog refills, about
@@ -154,6 +158,7 @@ class BatchFutsalEnv:
         self.player_vel = np.zeros((n, 6, 2))
         self.stamina = np.ones((n, 6))  # the whole reserve, 0-1
         self.reserve_slow = np.zeros((n, 6))  # its slow part, 0 to 1 - reserve_fast_share
+        self.smooth_speed = np.zeros((n, 6))  # for the acceleration cost
         self.kick_timer = np.zeros((n, 6))
         self.ball_pos = np.zeros((n, 3))
         self.ball_vel = np.zeros((n, 3))
@@ -190,6 +195,7 @@ class BatchFutsalEnv:
         self.score[:] = 0
         self.stamina[:] = 1.0
         self.reserve_slow[:] = 1.0 - cfg.reserve_fast_share
+        self.smooth_speed[:] = 0.0
         self.kick_timer[:] = 0.0
         self.player_vel[:] = 0.0
         self.ball_vel[:] = 0.0
@@ -382,14 +388,21 @@ class BatchFutsalEnv:
 
         Running speed plus the cost of any gain in speed: metabolic power is
         energy cost times speed, and accelerating raises the cost as running
-        uphill does (di Prampero 2005). Here the gain in kinetic energy is charged
-        so that a standing start to top speed spends reserve_acceleration_cost of a
-        full reserve. Slowing down costs nothing beyond the running itself.
+        uphill does (di Prampero 2005). Here the gain in kinetic energy, of the
+        smoothed speed, is charged so that a standing start to top speed spends
+        reserve_acceleration_cost of a full reserve. Slowing down costs nothing
+        beyond the running itself.
         """
         cfg = self.config
-        after = np.einsum("...k,...k->...", self.player_vel, self.player_vel)
-        gain = np.maximum(0.0, after - speed_squared_before) / self.top_speed ** 2
-        return np.sqrt(after) + gain * cfg.reserve_acceleration_cost * cfg.reserve_distance / cfg.dt
+        speed = np.linalg.norm(self.player_vel, axis=2)
+        if cfg.reserve_smoothing > 0.0:
+            before = self.smooth_speed ** 2
+            self.smooth_speed += (speed - self.smooth_speed) * min(1.0, cfg.dt / cfg.reserve_smoothing)
+            after = self.smooth_speed ** 2
+        else:
+            before, after = speed_squared_before, speed ** 2
+        gain = np.maximum(0.0, after - before) / self.top_speed ** 2
+        return speed + gain * cfg.reserve_acceleration_cost * cfg.reserve_distance / cfg.dt
 
     def _update_reserve(self, speed_squared_before: np.ndarray) -> None:
         cfg = self.config
