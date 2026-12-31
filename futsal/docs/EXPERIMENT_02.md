@@ -35,10 +35,54 @@ rewards). No clear winner from one seed, so match result stays the default.
 
 ## Has it settled?
 
-Not by the rule set beforehand: stop when neither team gains more than 0.05 points
-per match (win 1, draw 0.5) over 30 minutes, twice running. In seed 7 the gains fell from about 0.2 at 100
-minutes to about 0.06 at 280. With 150 matches per pairing, a gain of 0.06 is close to
-noise, so learning is slow but not shown to have stopped. Seed 11 was still
-gaining about 0.1 at 117 minutes.
+No. The rule set beforehand was to stop when neither team gained more than 0.05 points per
+match (win 1, draw 0.5) over 30 minutes, twice running. The seed 11 run was
+checked with 400 matches per pairing and stopped at a cap of 480 minutes without
+meeting it. Gains, team 0 / team 1:
+
+| Minutes | Gain | Minutes | Gain |
+| --- | --- | --- | --- |
+| 90-120 | 0.11 / 0.18 | 270-300 | 0.05 / 0.13 |
+| 120-150 | 0.12 / 0.05 | 300-330 | 0.12 / 0.17 |
+| 150-180 | 0.15 / 0.22 | 330-360 | 0.08 / 0.02 |
+| 180-210 | 0.15 / 0.13 | 360-390 | -0.04 / 0.20 |
+| 210-240 | 0.04 / 0.03 | 390-420 | 0.06 / 0.03 |
+| 240-270 | 0.23 / 0.08 | 420-450 | 0.10 / 0.13 |
+
+In self-play each side keeps adapting to the other, so a plateau may never come.
+
+## A discovery and its counter (seed 11)
+
+Around 250-335 minutes, team 0's player 3 learned to chip the ball off the side
+wall and into the goal directly from kickoff. The rules let either side take a
+kickoff, so a scoring team can go again: in one match he scored six in 18 seconds.
+By 390 minutes the goals had almost stopped. Swapping frozen checkpoints shows
+team 1 learned to stop it (150 matches each):
+
+| Team 0 from | Team 1 from | Player 3's kickoff goals |
+| --- | --- | --- |
+| 272 min | 272 min | 144 |
+| 272 min | 387 min | 1 |
+| 272 min | 472 min | 0 |
+| 387 min | 272 min | 136 |
+| 472 min | 272 min | 51 |
+
+At 387 minutes team 0 could still do it against the older team 1. Team 1's player 3
+made the difference: his share of first kicks after team 1's own goals rose from 0% to
+41-45%, and he stands on the centre spot when kicking becomes legal.
+Before this he had barely touched the ball.
+
+## Passing
+
+`futsal_sim.passing` compares each kick's direction with team-mates' real positions
+and with their positions at other kicks from the same spot. Across 150 matches at
+the final checkpoint, no player aimed at team-mates more than chance (largest z: 1.1).
+
+## Names and clips
+
+Players were numbered during training. Names in the video describe behaviour
+measured afterwards with `futsal_sim.styles`. Clips were chosen for the story; the
+full match is the most dramatic of 150 between the final checkpoints, which team 0 won 26 of.
+Redraw it with `experiments/exp02_video.py --data <futsal-exp02-data checkout>`.
 
 Data: `futsal-exp02-data` branch.

@@ -28,7 +28,8 @@ The test suite covers environment physics and rewards, PPO updates, fresh-run is
 See [EXPERIMENT_01.md](EXPERIMENT_01.md). Open questions:
 
 - Answered in [EXPERIMENT_02.md](EXPERIMENT_02.md): goalkeepers do emerge.
-- Are team-mates' consecutive kicks deliberate passes?
+- Can passing emerge? Neither experiment shows any so far.
+- What changes if the conceding team must take the kickoff, as in real futsal?
 - Do Ember's and Tide's different shapes recur across more seeds?
 
 ## Stage 4 — competition and video (first version done)

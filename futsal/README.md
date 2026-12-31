@@ -8,15 +8,17 @@ Four teams of three learn futsal on a CPU, rewarded only for the match result.
 
     pip install -e ".[dev,video]" && bash experiments/exp01.sh 7 checkpoints/exp01-seed7
 
-Results, limits and how to reproduce them: [docs/EXPERIMENT_01.md](docs/EXPERIMENT_01.md).
+Results, limits and how to reproduce them: [experiment 01](docs/EXPERIMENT_01.md), and
+[experiment 02](docs/EXPERIMENT_02.md), where every player has its own network.
 
 ## Design
 
 - Three players per team. Goalkeeper, defender and attacker are **starting positions only**.
 - Players are planar discs with acceleration, collisions and stamina. The ball is 3D, with gravity, bounce, drag and spin.
 - Seven continuous controls per player: movement x/y, kick direction x/y, power, lift and spin.
-- No scripted passes, positioning or receiving. Reward is win +1, draw 0, loss -1, and nothing else.
-- One shared PPO policy per team, with independent parameters across teams.
+- No scripted passes, positioning or receiving. Reward is win +1, draw 0, loss -1, and nothing else
+  (`--reward goals` is an experimental alternative).
+- PPO, with one network shared by a team or one per player (`--networks 3`).
 - Observations and actions are in the acting team's attacking frame, so any policy can play on either side.
 - The pitch is 30 x 16 m: 5v5 futsal's space per player, scaled to 3v3.
 

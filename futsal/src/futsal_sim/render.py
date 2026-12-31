@@ -27,6 +27,9 @@ TEAMS = {
     # Placeholders: names wait until each player's style is known.
     "blue": ("BLUE", (52, 142, 240), (18, 66, 150), (("BLUE 1", "cap"), ("BLUE 2", "mohawk"), ("BLUE 3", "band"))),
     "red": ("RED", (244, 84, 60), (150, 34, 30), (("RED 1", "cap"), ("RED 2", "mohawk"), ("RED 3", "band"))),
+    # Experiment 02's cast. Names describe measured behaviour and were chosen after training.
+    "sosobad": ("SOSOBAD", (52, 142, 240), (18, 66, 150), (("ROUTE ONE", "cap"), ("WORKHORSE", "mohawk"), ("PANENKA", "band"))),
+    "pathetico": ("PATHETICO", (244, 84, 60), (150, 34, 30), (("THE WALL", "cap"), ("BALL HOG", "mohawk"), ("SPOILER", "band"))),
     "rookies": ("ROOKIES", (176, 196, 178), (104, 122, 108), (("BARK", "cap"), ("FERN", "mohawk"), ("MOSS", "band"))),
 }
 FONTS = [Path("/usr/share/fonts/truetype/google-fonts/ofl/anton/Anton-Regular.ttf")]  # else Pillow's default
@@ -572,6 +575,25 @@ def reward_card(age: float) -> np.ndarray:
         label(frame, "Nothing for scoring. Nothing for passing. Nothing for touching the ball.", W / 2, 775, 62, PAPER)
     if age > 6.4:
         label(frame, "Early practice games were sudden death: the first goal wins.", W / 2, 880, 46, (190, 182, 214))
+    return frame
+
+
+def cast_card(teams: tuple[str, str], notes: list[str], age: float) -> np.ndarray:
+    """Both line-ups, one player at a time, with a measured fact about each."""
+    frame = np.full((H, W, 3), (36, 30, 52), np.uint8)
+    for side, key in enumerate(teams):
+        club, kit, dark, people = TEAMS[key]
+        x0, x1 = 60 + side * 920, 940 + side * 920
+        panel(frame, x0, 70, x1, 190, kit)
+        label(frame, club, (x0 + x1) / 2, 130, 84, PAPER)
+        for i, (name, _) in enumerate(people):
+            if age > 0.6 + 0.8 * (2 * i + side):
+                y = 230 + 260 * i
+                panel(frame, x0, y, x1, y + 230, (52, 44, 74))
+                panel(frame, x0, y, x0 + 130, y + 230, dark)
+                label(frame, str(i + 1), x0 + 65, y + 115, 110, PAPER)
+                label(frame, name, x0 + 165, y + 80, 76, YELLOW, "lm")
+                label(frame, notes[3 * side + i], x0 + 165, y + 168, 42, PAPER, "lm")
     return frame
 
 

@@ -26,10 +26,12 @@ def scenes(root: Path, story: list[dict]):
     """Yield (name, frame generator, sound events, frame count, music tempo) for each scene."""
     for index, scene in enumerate(story):
         name, kind = f"{index:02d}", scene["kind"]
-        if kind in ("card", "rewards"):
+        if kind in ("card", "rewards", "cast"):
             count = int(scene["seconds"] * FPS)
             if kind == "rewards":
                 frames = (render.reward_card(i / FPS) for i in range(count))
+            elif kind == "cast":
+                frames = (render.cast_card(scene["teams"], scene["notes"], i / FPS) for i in range(count))
             else:
                 frames = (render.title_card(scene["lines"], scene["accent"], i / FPS) for i in range(count))
             yield name, frames, [], count, scene["bpm"]
