@@ -101,7 +101,11 @@ MATCH_FORMAT = {"reward", "match_seconds", "golden_goal", "random_start", "chanc
 
 def check_config_matches(saved: dict, current: dict, label: str, allowed: set[str] = frozenset()) -> None:
     """Refuse to continue a run under different physics or hyperparameters."""
-    changed = {key: (saved[key], current[key]) for key in (saved.keys() & current.keys()) - allowed if saved[key] != current[key]}
+    # A setting present on only one side counts as changed: a checkpoint from
+    # before a setting existed was trained without it.
+    missing = "<absent>"
+    changed = {key: (saved.get(key, missing), current.get(key, missing)) for key in (saved.keys() | current.keys()) - allowed
+               if saved.get(key, missing) != current.get(key, missing)}
     if changed:
         details = ", ".join(f"{key}: checkpoint={old!r}, now={new!r}" for key, (old, new) in sorted(changed.items()))
         raise ValueError(f"{label} differs from checkpoint; resume with the original settings ({details})")

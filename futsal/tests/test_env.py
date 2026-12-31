@@ -4,8 +4,12 @@ import pytest
 from futsal_sim.env import BatchFutsalEnv, GameConfig
 
 
-def make_env(n=1, **kwargs):
-    return BatchFutsalEnv(n, GameConfig(**{"match_seconds": 1.0, **kwargs}))
+def make_env(n=1, kickoff=False, **kwargs):
+    """A fresh env; unless kickoff is set, the opening kick-off is waived so the ball is free."""
+    env = BatchFutsalEnv(n, GameConfig(**{"match_seconds": 1.0, **kwargs}))
+    if not kickoff:
+        env.kickoff_team[:] = -1
+    return env
 
 
 def kick(env, player, **controls):
@@ -17,7 +21,7 @@ def kick(env, player, **controls):
 
 def test_shapes_and_finite_observations():
     env = make_env(3)
-    assert env.observe().shape == (3, 6, 47)
+    assert env.observe().shape == (3, 6, BatchFutsalEnv.OBSERVATION_SIZE) == (3, 6, 51)
     rewards, finished = env.step(np.zeros((3, 6, 7)))
     assert rewards.shape == (3, 2) and not finished.any()
     assert np.isfinite(env.observe()).all()
@@ -107,13 +111,51 @@ def test_fast_shot_cannot_pass_through_a_body():
     assert env.ball_pos[0, 0] < 5.0
 
 
-def test_stamina_drains_with_effort_and_slows_players():
-    env = make_env(2)
+def run(env, steps, mx):
+    actions = np.zeros((env.n, 6, 7))
+    actions[:, :, 0] = -mx  # each team runs towards its own goal, away from the other
+    speeds = []
+    for _ in range(steps):
+        env.step(actions)
+        speeds.append(np.linalg.norm(env.player_vel, axis=2).copy())
+    return np.array(speeds)
+
+
+def test_sprinting_empties_stamina_in_about_eight_seconds():
+    env = make_env(1, match_seconds=60.0, pitch_length=200.0)
+    env.player_pos[0] = [[-95, -6], [-95, 0], [-95, 6], [95, -6], [95, 0], [95, 6]]  # the two teams run apart
+    steps = 0
+    while env.stamina[0, 0] > 0.05 and steps < 400:  # it settles just above zero
+        run(env, 1, 1.0)
+        steps += 1
+    assert 6.0 < steps * env.config.dt < 11.0
+
+
+def test_jogging_refills_and_a_cruise_roughly_breaks_even():
+    cfg = GameConfig()
+    top = cfg.player_max_speed * cfg.player_drag
+    rate = lambda speed: cfg.stamina_recovery - cfg.stamina_sprint_cost * (speed / top) ** cfg.stamina_exponent
+    assert 1 / rate(0.0) < 12  # standing still refills from empty in about ten seconds
+    assert 10 < 1 / rate(0.5 * top) < 20  # so does a jog, a little slower
+    assert -0.02 < rate(0.75 * top) < 0.02  # three-quarter pace costs about nothing
+    assert 6 < -1 / rate(top) < 10  # flat out empties it in six to ten seconds
+
+
+def test_empty_players_are_slowed_not_stopped():
+    env = make_env(2, match_seconds=20.0)
+    env.player_pos[:] = [[-10, -6], [-10, 0], [-10, 6], [10, -6], [10, 0], [10, 6]]
     env.stamina[1] = 0.0
-    before = env.stamina.copy()
-    env.step(kick(env, slice(None), mx=1.0))
-    assert np.all(env.stamina[0] < before[0])
-    assert np.all(np.abs(env.player_vel[1, :, 0]) < np.abs(env.player_vel[0, :, 0]))
+    speeds = run(env, 15, 1.0)
+    empty = speeds[-1, 1, :3].mean()
+    assert empty == pytest.approx(env.config.stamina_empty_speed * env.top_speed, rel=0.03)
+    assert env.stamina[0, 0] < 1.0  # sprinting cost something
+
+
+def test_standing_still_recovers_stamina():
+    env = make_env(1, match_seconds=20.0)
+    env.stamina[:] = 0.2
+    run(env, 50, 0.0)
+    assert np.allclose(env.stamina, 0.2 + 50 * env.config.dt * env.config.stamina_recovery)
 
 
 def test_seed_fixes_a_match_regardless_of_batch():
@@ -138,8 +180,79 @@ def test_teams_are_mirror_images():
     env.player_vel[1] = env.player_vel[0, swap] * mirror
     env.ball_pos[1] = env.ball_pos[0] * [-1, 1, 1]
     env.ball_spin[1] = -env.ball_spin[0]
+    env.stamina[0] = rng.uniform(0.2, 1.0, size=6)
+    env.stamina[1] = env.stamina[0, swap]
     for _ in range(3):
         observations = env.observe()
         assert np.allclose(observations[0], observations[1, swap], atol=1e-6)
         actions = rng.uniform(-1, 1, size=(6, 7))
         env.step(np.stack([actions, actions[swap]]))
+
+
+def concede(env, scorer=0):
+    """Put the ball over a goal line so `scorer` scores in the next step."""
+    end = 14.85 if scorer == 0 else -14.85
+    env.ball_pos[0, :2] = [end, 0.0]
+    env.ball_vel[0, 0] = 5.0 if scorer == 0 else -5.0
+    env.step(np.zeros((env.n, 6, 7)))
+
+
+def test_the_team_that_concedes_kicks_off():
+    env = make_env(1, match_seconds=30.0)
+    concede(env, scorer=0)
+    assert env.score[0].tolist() == [1, 0] and env.kickoff_team[0] == 1
+    obs = env.observe()
+    assert (obs[0, 3:, 41] == 1.0).all() and (obs[0, :3, 41] == -1.0).all()
+    concede_back = make_env(1, match_seconds=30.0)
+    concede(concede_back, scorer=1)
+    assert concede_back.kickoff_team[0] == 0
+
+
+def test_only_the_kicking_team_may_play_a_kickoff_and_rivals_keep_their_distance():
+    env = make_env(1, match_seconds=30.0)
+    concede(env, scorer=0)  # red (team 1) kicks off
+    for _ in range(10):  # wait out the restart pause
+        env.step(np.zeros((1, 6, 7)))
+    # Blue charges the ball and tries to shoot; red stands still.
+    actions = np.zeros((1, 6, 7))
+    for i in range(3):
+        actions[0, i] = [1.0, -env.player_pos[0, i, 1] / 8, 1.0, 0.0, 1.0, 0.0, 0.0]
+    for _ in range(25):
+        env.step(actions)
+        blue = env.player_pos[0, :3]
+        assert (blue[:, 0] <= 1e-9).all()  # in their own half
+        assert (np.linalg.norm(blue - env.kickoff_spot[0], axis=1) >= env.config.kickoff_distance - 1e-6).all()
+    assert np.allclose(env.ball_pos[0, :2], 0.0) and env.kickoff_team[0] == 1
+
+
+def test_a_kickoff_ends_when_the_kicking_team_plays_the_ball():
+    env = make_env(1, match_seconds=30.0)
+    concede(env, scorer=0)
+    for _ in range(10):
+        env.step(np.zeros((1, 6, 7)))
+    env.player_pos[0, 5] = [0.5, 0.0]  # a red player at the ball, in his own half
+    actions = np.zeros((1, 6, 7))
+    actions[0, 5] = [0, 0, 1.0, 0.0, 1.0, 0.0, 0.0]
+    env.step(actions)
+    assert env.kicker[0] == 5 and env.kickoff_team[0] == -1
+
+
+def test_a_kickoff_not_taken_in_time_passes_to_the_other_team():
+    env = make_env(1, match_seconds=30.0)
+    concede(env, scorer=0)
+    seconds = 0.0
+    while env.kickoff_team[0] == 1 and seconds < 10:
+        env.step(np.zeros((1, 6, 7)))
+        seconds += env.config.dt
+    assert env.kickoff_team[0] == 0
+    assert seconds == pytest.approx(1.0 + env.config.kickoff_time_limit, abs=0.15)
+
+
+def test_coin_toss_decides_the_opening_kickoff():
+    env = make_env(40, kickoff=True)
+    assert set(env.kickoff_team.tolist()) == {0, 1}
+    assert (make_env(4, kickoff=True, random_start=True).kickoff_team == -1).all()
+    either = make_env(4, kickoff=True, kickoff_rule="either")
+    assert (either.kickoff_team == -1).all()
+    concede(either, scorer=0)
+    assert either.kickoff_team[0] == -1

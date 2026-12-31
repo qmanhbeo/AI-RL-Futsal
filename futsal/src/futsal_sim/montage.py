@@ -58,7 +58,7 @@ def paint(scene, painter, states):
         frame = painter.draw(state, i)
         if scene["kind"] == "senses":
             render.draw_senses(frame, painter, state, player, i / FPS)
-            render.label(frame, "47 exact numbers, 10 times a second. No camera. No talking.", render.W / 2, 160, 58, PAPER, stroke=4)
+            render.label(frame, f"{render.observation_count(painter.config)} exact numbers, 10 times a second. No camera. No talking.", render.W / 2, 160, 58, PAPER, stroke=4)
         elif scene["kind"] == "controls":
             controls = state["actions"][player] if state.get("actions") else controls
             render.draw_controls(frame, controls, name)

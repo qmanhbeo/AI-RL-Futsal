@@ -79,6 +79,12 @@ class TeamPolicy(nn.Module):
 def load_policy(path: str | Path) -> TeamPolicy:
     """Load a frozen team policy from a per-team checkpoint or snapshot."""
     checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+    from .env import BatchFutsalEnv
+    if checkpoint["observation_size"] != BatchFutsalEnv.OBSERVATION_SIZE:
+        raise ValueError(
+            f"{path} was trained on {checkpoint['observation_size']} observations but this simulator gives "
+            f"{BatchFutsalEnv.OBSERVATION_SIZE}; play checkpoints from before the stamina and kick-off change "
+            "with commit f9d50f5")
     policy = TeamPolicy(checkpoint["observation_size"], checkpoint["action_size"], checkpoint["hidden_size"],
                         checkpoint.get("networks", 1), checkpoint.get("min_log_std", -3.0))
     weights = checkpoint["model_state_dict"]

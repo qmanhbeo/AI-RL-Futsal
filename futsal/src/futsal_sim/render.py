@@ -404,6 +404,7 @@ class MatchRenderer:
 
     def __init__(self, header: dict, teams: tuple[str, str], caption: str = "", tag: str = "", note: str = "",
                  commentary: list[tuple[float, str]] | None = None, zoom: float | None = None):
+        self.config = header["config"]
         self.arena = Arena(header["config"])
         self.teams = [TEAMS[t] for t in teams]
         self.caption, self.tag, self.note = caption, tag, note
@@ -807,6 +808,15 @@ def draw_controls(frame: np.ndarray, action: list[float], name: str) -> None:
             panel(frame, x0 + 33 + 360 * 0.55, y + 24, x0 + 37 + 360 * 0.55, y + 62, PAPER)
 
 
+def paced(config: dict) -> bool:
+    """Whether a replay comes from the simulator with paced stamina and futsal kick-offs."""
+    return "kickoff_rule" in config
+
+
+def observation_count(config: dict) -> int:
+    return 51 if paced(config) else 47  # experiment 02 and earlier saw 47 numbers
+
+
 def draw_senses(frame: np.ndarray, painter: "MatchRenderer", s: dict, me: int, age: float) -> None:
     """Overlay the groups of numbers one player receives, one group at a time."""
     pos, ball = s["player_positions"], s["ball_position"]
@@ -816,8 +826,10 @@ def draw_senses(frame: np.ndarray, painter: "MatchRenderer", s: dict, me: int, a
     groups = [("Itself: position, speed and stamina", [], PAPER),
               ("The ball: where, how fast, how high, how much spin", [ball], (255, 255, 255)),
               ("Team-mates: where, how fast, how tired", [(*pos[i], 0.8) for i in mates], painter.teams[me // 3][1]),
-              ("Rivals: where and how fast", [(*pos[i], 0.8) for i in rivals], painter.teams[1 - me // 3][1]),
-              ("Both goals, the score and the clock", [(-half, 0, 0.8), (half, 0, 0.8)], YELLOW)]
+              ("Rivals: where, how fast" + (", how tired" if paced(painter.config) else ""),
+               [(*pos[i], 0.8) for i in rivals], painter.teams[1 - me // 3][1]),
+              ("Both goals, the score, the clock" + (" and whose kick-off" if paced(painter.config) else ""),
+               [(-half, 0, 0.8), (half, 0, 0.8)], YELLOW)]
     step = min(len(groups) - 1, int(age / 2.0))
     origin = painter.cam.project([(*pos[me], 0.9)])[0]
     pulse = 1 + 0.08 * np.sin(age * 6)

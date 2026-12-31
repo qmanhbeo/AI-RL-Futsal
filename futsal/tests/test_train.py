@@ -150,6 +150,25 @@ def test_resume_refuses_changed_settings(tmp_path):
         train(args)
 
 
+def test_resume_refuses_a_checkpoint_from_before_a_setting_existed(tmp_path):
+    train(make_args(tmp_path / "run"))
+    path = tmp_path / "run" / "training_state.pt"
+    saved = torch.load(path, weights_only=False)
+    for key in ("kickoff_rule", "stamina_sprint_cost"):  # as if trained by older code
+        del saved["game_config"][key]
+    torch.save(saved, path)
+    with pytest.raises(ValueError, match="kickoff_rule: checkpoint='<absent>'"):
+        train(make_args(tmp_path / "run", fresh=False))
+
+
+def test_old_checkpoints_are_refused_with_the_commit_that_plays_them(tmp_path):
+    from futsal_sim.ppo import load_policy
+    path = tmp_path / "old.pt"
+    torch.save({"observation_size": 47, "action_size": 7, "hidden_size": 16, "model_state_dict": {}}, path)
+    with pytest.raises(ValueError, match="f9d50f5"):
+        load_policy(path)
+
+
 def test_fresh_run_refuses_to_overwrite_existing_checkpoint(tmp_path):
     output = tmp_path / "run"
     train(make_args(output))

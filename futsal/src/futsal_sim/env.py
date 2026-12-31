@@ -34,8 +34,16 @@ class GameConfig:
     kick_speed_min: float = 3.0
     kick_speed_max: float = 16.0
     kick_lift_max: float = 7.5
-    stamina_drain: float = 0.0014
-    stamina_recovery: float = 0.00065
+    # Stamina, per second. It refills at stamina_recovery and drains at
+    # stamina_sprint_cost * pace ** stamina_exponent, where pace is speed as a
+    # share of the top speed the player can reach now. A jog refills, about
+    # three-quarter pace breaks even and only sprints cost: about 8 s flat out
+    # empties it and about 15 s of jogging refills it. An empty player keeps
+    # stamina_empty_speed of his top speed and acceleration: slowed, not stopped.
+    stamina_recovery: float = 0.094
+    stamina_sprint_cost: float = 0.219
+    stamina_exponent: float = 3.0
+    stamina_empty_speed: float = 0.75
     kickoff_position_noise: float = 0.2
     ball_start_noise: float = 0.4
     # Ball motion and body contacts are integrated in substeps: at 16 m/s a
@@ -45,6 +53,14 @@ class GameConfig:
     # "result" pays +1/0/-1 once, when the match ends. "goals" pays +1 for scoring
     # and -1 for conceding, at the goal, and nothing for the result itself.
     reward: str = "result"
+    # "conceding": as in futsal, the team that concedes kicks off; the opening
+    # kick-off goes to a coin toss. Until the kick, everyone stays in his own
+    # half and the defending team stays kickoff_distance from the ball; only the
+    # kicking team may play it. A kick-off not taken within kickoff_time_limit
+    # passes to the other team. "either" is the old free-for-all restart.
+    kickoff_rule: str = "conceding"
+    kickoff_distance: float = 3.0
+    kickoff_time_limit: float = 4.0
     # Match format. These change how a match starts and ends, never the reward.
     golden_goal: bool = False
     random_start: bool = False
@@ -75,16 +91,18 @@ class BatchFutsalEnv:
     TEAM_SIZE = 3
     N_PLAYERS = 6
     ACTION_SIZE = 7
-    # own(5) + ball(7) + two teammates(10) + three opponents(12)
-    # + score/time/possession/restart(4)
-    # + direction and closeness of ball, opponent goal and own goal(9) = 47
-    OBSERVATION_SIZE = 47
+    # own(5) + ball(7) + two teammates(10) + three opponents with stamina(15)
+    # + score/time/possession/restart/whose kick-off(5)
+    # + direction and closeness of ball, opponent goal and own goal(9) = 51
+    OBSERVATION_SIZE = 51
     SIDE = np.array([1.0, 1.0, 1.0, -1.0, -1.0, -1.0])
 
     def __init__(self, n_matches: int, config: GameConfig | None = None):
         self.config = config or GameConfig()
         if self.config.reward not in ("result", "goals"):
             raise ValueError(f"unknown reward: {self.config.reward}")
+        if self.config.kickoff_rule not in ("conceding", "either"):
+            raise ValueError(f"unknown kickoff rule: {self.config.kickoff_rule}")
         self.n = n = n_matches
         self.rngs = [np.random.default_rng(self.config.seed + i) for i in range(n)]
         self.steps = 0
@@ -97,6 +115,9 @@ class BatchFutsalEnv:
         self.ball_vel = np.zeros((n, 3))
         self.ball_spin = np.zeros(n)
         self.kickoff_timer = np.zeros(n)
+        self.kickoff_team = np.full(n, -1)  # team that must take the pending kick-off, or -1
+        self.kickoff_wait = np.zeros(n)  # seconds the pending kick-off has been takeable
+        self.kickoff_spot = np.zeros((n, 2))
         self.done = np.zeros(n, dtype=bool)
         self.last_goal = np.full(n, -1)
         self.kicker = np.full(n, -1)  # who kicked in the latest step, for replays
@@ -104,6 +125,11 @@ class BatchFutsalEnv:
         self._mates = np.array([[j for j in range(6) if j != i and teams[j] == teams[i]] for i in range(6)])
         self._opponents = np.array([[j for j in range(6) if teams[j] != teams[i]] for i in range(6)])
         self.reset()
+
+    @property
+    def top_speed(self) -> float:
+        """Fastest a fresh player actually moves: the speed cap after one step of drag."""
+        return self.config.player_max_speed * self.config.player_drag
 
     @property
     def elapsed(self) -> float:
@@ -124,6 +150,8 @@ class BatchFutsalEnv:
         self.ball_vel[:] = 0.0
         self.ball_spin[:] = 0.0
         self.kickoff_timer[:] = 0.0
+        self.kickoff_team[:] = -1
+        self.kickoff_wait[:] = 0.0
         self.done[:] = False
         self.last_goal[:] = -1
         self.kicker[:] = -1
@@ -149,6 +177,9 @@ class BatchFutsalEnv:
             else:
                 self.ball_pos[m, :2] = rng.uniform(-cfg.ball_start_noise, cfg.ball_start_noise, size=2)
                 self._place_players(m)
+                if cfg.kickoff_rule == "conceding":  # coin toss for the opening kick-off
+                    self.kickoff_team[m] = int(rng.integers(2))
+                    self.kickoff_spot[m] = self.ball_pos[m, :2]
 
     def _place_players(self, m: int) -> None:
         cfg = self.config
@@ -183,34 +214,36 @@ class BatchFutsalEnv:
         rows = np.arange(n)[:, None, None]
         observers = np.arange(6)[None, :, None]
         start = 12
-        for table, with_stamina in ((self._mates, True), (self._opponents, False)):
+        for table in (self._mates, self._opponents):
             order = np.argsort(dist[:, np.arange(6)[:, None], table], axis=2, kind="stable")
             ids = table[observers, order]
             features = [rel[rows, observers, ids] * flip[None, :, None] / pitch,
-                        self.player_vel[rows, ids] * flip[None, :, None] / cfg.player_max_speed]
-            if with_stamina:
-                features.append(self.stamina[rows, ids][..., None])
+                        self.player_vel[rows, ids] * flip[None, :, None] / cfg.player_max_speed,
+                        self.stamina[rows, ids][..., None]]
             block = np.concatenate(features, axis=3)
             width = block.shape[2] * block.shape[3]
             out[:, :, start:start + width] = block.reshape(n, 6, width)
             start += width
 
         lead = (self.score[:, 0] - self.score[:, 1]) / 5.0
-        out[:, :, 34] = lead[:, None] * side
-        out[:, :, 35] = max(0.0, 1.0 - self.elapsed / cfg.match_seconds)
+        out[:, :, 37] = lead[:, None] * side
+        out[:, :, 38] = max(0.0, 1.0 - self.elapsed / cfg.match_seconds)
         ball_dist = np.linalg.norm(to_ball, axis=2)
         nearest = np.argmin(ball_dist, axis=1)
         near = (ball_dist[np.arange(n), nearest] <= cfg.kick_range) & (self.ball_pos[:, 2] <= 0.9)
-        out[:, :, 36] = np.where(near, side[nearest], 0.0)[:, None] * side
-        out[:, :, 37] = (self.kickoff_timer > 0.0)[:, None]
+        out[:, :, 39] = np.where(near, side[nearest], 0.0)[:, None] * side
+        out[:, :, 40] = (self.kickoff_timer > 0.0)[:, None]
+        # +1 when this player's team must take the pending kick-off, -1 when the rivals must.
+        pending = np.where(self.kickoff_team >= 0, 1.0 - 2.0 * self.kickoff_team, 0.0)  # team 0 -> +1
+        out[:, :, 41] = pending[:, None] * side
         # Pitch-scaled offsets make a ball one step away look almost like zero, so
         # the same facts are repeated as unit directions and a 0-1 closeness.
         goal = np.array([cfg.pitch_length / 2, 0.0])
         own = self.player_pos * flip
         for k, offset in enumerate((to_ball * flip, goal - own, -goal - own)):
             reach = np.linalg.norm(offset, axis=2)
-            out[:, :, 38 + 3 * k:40 + 3 * k] = offset / np.maximum(reach, 1e-6)[..., None]
-            out[:, :, 40 + 3 * k] = np.exp(-reach / 3.0)
+            out[:, :, 42 + 3 * k:44 + 3 * k] = offset / np.maximum(reach, 1e-6)[..., None]
+            out[:, :, 44 + 3 * k] = np.exp(-reach / 3.0)
         return out
 
     def step(self, actions: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -231,10 +264,12 @@ class BatchFutsalEnv:
         before = self.score.copy()
         self._move_players(actions[:, :, :2])
         self._resolve_player_collisions()
+        self._hold_kickoff_positions()
         for _ in range(self.config.ball_substeps):
             self._update_ball()
             self._resolve_player_ball_contacts()
         self._apply_kick(actions)
+        self._update_kickoff(dt)
 
         self.steps += 1
         ended = np.full(self.n, self.steps >= self.config.max_steps)
@@ -251,16 +286,19 @@ class BatchFutsalEnv:
     def _move_players(self, move: np.ndarray) -> None:
         cfg = self.config
         move = move / np.maximum(1.0, np.linalg.norm(move, axis=2, keepdims=True))
-        speed_factor = (0.55 + 0.45 * self.stamina)[:, :, None]
+        speed_factor = (cfg.stamina_empty_speed + (1.0 - cfg.stamina_empty_speed) * self.stamina)[:, :, None]
         self.player_vel += move * (cfg.player_acceleration * speed_factor) * cfg.dt
         speed = np.linalg.norm(self.player_vel, axis=2, keepdims=True)
         self.player_vel *= np.minimum(1.0, cfg.player_max_speed * speed_factor / np.maximum(speed, 1e-8))
         self.player_vel *= cfg.player_drag
         self.player_pos += self.player_vel * cfg.dt
 
-        effort = np.linalg.norm(move, axis=2)
-        change = np.where(effort > 0.2, -cfg.stamina_drain * effort, cfg.stamina_recovery)
-        np.clip(self.stamina + change, 0.0, 1.0, out=self.stamina)
+        # The cost follows how hard a player actually runs, steeply: his speed as a
+        # share of the top speed he can reach now. Movement input is no measure of
+        # effort, because top speed is reachable with about half of it.
+        pace = np.linalg.norm(self.player_vel, axis=2) / (self.top_speed * speed_factor[..., 0])
+        change = cfg.stamina_recovery - cfg.stamina_sprint_cost * pace ** cfg.stamina_exponent
+        np.clip(self.stamina + change * cfg.dt, 0.0, 1.0, out=self.stamina)
 
         limit = np.array([cfg.pitch_length / 2, cfg.pitch_width / 2]) - cfg.player_radius
         np.clip(self.player_pos, -limit, limit, out=self.player_pos)
@@ -337,14 +375,59 @@ class BatchFutsalEnv:
             if not self.done[m]:
                 self.score[m, team] += 1
                 self.last_goal[m] = team
-            self._restart_after_goal(m)
+            self._restart_after_goal(m, team)
 
-    def _restart_after_goal(self, m: int) -> None:
+    def _restart_after_goal(self, m: int, scorer: int) -> None:
         self.ball_pos[m] = (0.0, 0.0, self.config.ball_radius)
         self.ball_vel[m] = 0.0
         self.ball_spin[m] = 0.0
         self.kickoff_timer[m] = 1.0
         self._place_players(m)
+        if self.config.kickoff_rule == "conceding":
+            self.kickoff_team[m] = 1 - scorer
+            self.kickoff_wait[m] = 0.0
+            self.kickoff_spot[m] = 0.0
+
+    def _hold_kickoff_positions(self) -> None:
+        """Before a kick-off is taken: everyone in his own half, defenders clear of the ball."""
+        m = np.flatnonzero(self.kickoff_team >= 0)
+        if m.size == 0:
+            return
+        cfg = self.config
+        own = -self.SIDE  # team 0 defends -x
+        x = self.player_pos[m, :, 0]
+        outside = x * own[None] < 0.0
+        self.player_pos[m, :, 0] = np.where(outside, 0.0, x)
+        self.player_vel[m, :, 0] = np.where(outside, 0.0, self.player_vel[m, :, 0])
+        defending = (np.arange(6)[None] // 3) != self.kickoff_team[m, None]
+        gap = self.player_pos[m] - self.kickoff_spot[m, None]
+        dist = np.linalg.norm(gap, axis=2)
+        close = defending & (dist < cfg.kickoff_distance)
+        if close.any():
+            # Push straight back towards their own goal side of the circle.
+            direction = np.where(dist[..., None] > 1e-6, gap / np.maximum(dist[..., None], 1e-6),
+                                 np.stack([own[None].repeat(m.size, 0), np.zeros((m.size, 6))], axis=2))
+            direction[..., 0] = np.where(direction[..., 0] * own[None] < 0.0, 0.0, direction[..., 0])
+            norm = np.linalg.norm(direction, axis=2, keepdims=True)
+            direction = np.where(norm > 1e-6, direction / np.maximum(norm, 1e-6),
+                                 np.stack([np.zeros((m.size, 6)), np.ones((m.size, 6))], axis=2))
+            target = self.kickoff_spot[m, None] + direction * cfg.kickoff_distance
+            self.player_pos[m] = np.where(close[..., None], target, self.player_pos[m])
+            self.player_vel[m] = np.where(close[..., None], 0.0, self.player_vel[m])
+
+    def _update_kickoff(self, dt: float) -> None:
+        """End a kick-off once the ball is played; hand it over if it is not taken in time."""
+        m = np.flatnonzero(self.kickoff_team >= 0)
+        if m.size == 0:
+            return
+        moved = np.linalg.norm(self.ball_pos[m, :2] - self.kickoff_spot[m], axis=1) > 0.3
+        taken = moved | (self.kicker[m] >= 0)
+        self.kickoff_team[m[taken]] = -1
+        waiting = m[~taken & (self.kickoff_timer[m] <= 0.0)]
+        self.kickoff_wait[waiting] += dt
+        late = waiting[self.kickoff_wait[waiting] >= self.config.kickoff_time_limit]
+        self.kickoff_team[late] = 1 - self.kickoff_team[late]
+        self.kickoff_wait[late] = 0.0
 
     def _resolve_player_ball_contacts(self) -> None:
         cfg = self.config
@@ -367,6 +450,9 @@ class BatchFutsalEnv:
         self.kicker[:] = -1
         distances = np.linalg.norm(self.player_pos - self.ball_pos[:, None, :2], axis=2)
         distances[(distances > cfg.kick_range) | (self.kick_timer > 0.0)] = np.inf
+        # Only the team taking a pending kick-off may play the ball.
+        pending = self.kickoff_team >= 0
+        distances[pending[:, None] & ((np.arange(6)[None] // 3) != self.kickoff_team[:, None])] = np.inf
         # Only the nearest player can make contact this frame: no simultaneous
         # multi-player teleporting or arbitrary possession selection.
         nearest = np.argmin(distances, axis=1)
@@ -405,5 +491,6 @@ class BatchFutsalEnv:
             "score": self.score[m].tolist(),
             "kick_cooldowns": self.kick_timer[m].tolist(),
             "kickoff_timer": float(self.kickoff_timer[m]),
+            "kickoff_team": int(self.kickoff_team[m]),
             "kicker": int(self.kicker[m]),
         }
