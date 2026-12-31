@@ -51,3 +51,14 @@ def test_render_timeline_shows_the_ball_crossing_the_line(tmp_path):
     assert len(held) == render.FPS and held[-1]["ball_position"][0] > 15.0 and held[0]["goal"] == 0
     image = render.MatchRenderer(header, ("ember", "tide")).draw(held[-1], 0)
     assert image.shape == (1080, 1920, 3) and np.ptp(image) > 100
+
+
+def test_save_is_credited_only_when_a_defender_stops_a_shot_on_target():
+    render = pytest.importorskip("futsal_sim.render")
+    before = frame(0, ball=(12.0, 0.2, 0.11), velocity=(10.0, 0.0, 0.0))
+    after = frame(1, ball=(12.9, 0.2, 0.11), velocity=(-2.0, 1.0, 0.0))
+    assert render.saved_by(before, after, 15.0, 1.5) is None  # nobody near: it hit something else
+    after["player_positions"] = [[0.0, 0.0]] * 3 + [[13.4, 0.2], [0.0, 0.0], [0.0, 0.0]]
+    assert render.saved_by(before, after, 15.0, 1.5) == 3
+    wide = frame(0, ball=(12.0, 5.0, 0.11), velocity=(10.0, 0.0, 0.0))
+    assert render.saved_by(wide, after, 15.0, 1.5) is None

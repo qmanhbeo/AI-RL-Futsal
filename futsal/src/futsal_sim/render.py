@@ -432,6 +432,25 @@ def names_of(teams: tuple[str, str]) -> list[str]:
     return [person[0] for team in teams for person in TEAMS[team][3]]
 
 
+def saved_by(before: dict, now: dict, half: float, mouth: float) -> int | None:
+    """The defender who stopped a ball that was on course for goal, if any did in this tick."""
+    (x, y, z), (vx, vy, vz) = before["ball_position"], before["ball_velocity"]
+    if abs(vx) < 4.0:
+        return None
+    side = 1 if vx > 0 else -1  # the end the ball is heading for
+    away = half - side * x
+    if not 0 < away < 5.0 or abs(y + vy * away / abs(vx)) > mouth:
+        return None
+    flight = away / abs(vx)
+    if z + vz * flight - 4.9 * flight**2 > 2.0 or side * now["ball_velocity"][0] > 0.3 * abs(vx):
+        return None
+    defenders = range(3, 6) if side > 0 else range(3)
+    gaps = {i: float(np.hypot(now["player_positions"][i][0] - now["ball_position"][0],
+                              now["player_positions"][i][1] - now["ball_position"][1])) for i in defenders}
+    nearest = min(gaps, key=gaps.get)
+    return nearest if gaps[nearest] < 1.0 else None
+
+
 def commentate(header: dict, frames: list[dict], teams: tuple[str, str]) -> list[tuple[float, str]]:
     """Caption a match from its recorded kicks and goals; nothing here is written by hand."""
     names, clubs = names_of(teams), [TEAMS[t][0].title() for t in teams]
@@ -439,7 +458,7 @@ def commentate(header: dict, frames: list[dict], teams: tuple[str, str]) -> list
     total = header["config"]["match_seconds"]
     lines = [(0.0, f"Kick-off! {clubs[0]} attack right, {clubs[1]} attack left")]
     busy = 2.5  # do not replace a line before viewers can read it
-    last, restart, direct = -1, False, False
+    last, restart, direct, last_save = -1, False, False, -9.0
     calls = {total - 60: "One minute left", total - 30: "Thirty seconds left", total - 10: "Ten seconds left"}
     for before, now in zip(frames, frames[1:]):
         t = now["time"]
@@ -453,6 +472,10 @@ def commentate(header: dict, frames: list[dict], teams: tuple[str, str]) -> list
             lines.append((before["time"], text))
             busy, restart, direct, last = t + 1.2, True, False, -1
             continue
+        stopper = saved_by(before, now, half, mouth)
+        if stopper is not None and t >= last_save + 1.0:
+            lines.append((t, f"{names[stopper].title()} saves it!"))
+            busy = last_save = t + 1.4
         if now["kicker"] >= 0:
             who = now["kicker"]
             side = 1 if who < 3 else -1
