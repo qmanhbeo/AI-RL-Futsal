@@ -130,5 +130,17 @@
    0.034
   ],
   "improving": true
+ },
+ {
+  "from_minutes": 420,
+  "to_minutes": 450,
+  "old": "episode_002060.pt",
+  "new": "episode_002200.pt",
+  "matches": 400,
+  "gain": [
+   0.095,
+   0.129
+  ],
+  "improving": true
  }
 ]

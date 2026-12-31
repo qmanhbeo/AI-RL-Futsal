@@ -1,0 +1,42 @@
+{
+  "team0": "/tmp/runs/exp02/nets3_seed11/stage3/opponents/team0/episode_002320.pt",
+  "team1": "/tmp/runs/exp02/nets3_seed11/stage3/opponents/team1/episode_002320.pt",
+  "players": {
+    "team0.1": {
+      "kicks": 763,
+      "aimed_at_team_mate": 0.23853211009174313,
+      "expected_by_chance": 0.2278473132372215,
+      "z": 0.7735772257980688
+    },
+    "team0.2": {
+      "kicks": 1180,
+      "aimed_at_team_mate": 0.03389830508474576,
+      "expected_by_chance": 0.032616525423728816,
+      "z": 0.2612623228711185
+    },
+    "team0.3": {
+      "kicks": 611,
+      "aimed_at_team_mate": 0.04091653027823241,
+      "expected_by_chance": 0.042512274959083475,
+      "z": -0.20787365121841955
+    },
+    "team1.1": {
+      "kicks": 472,
+      "aimed_at_team_mate": 0.1038135593220339,
+      "expected_by_chance": 0.12221398305084746,
+      "z": -1.2615370454255805
+    },
+    "team1.2": {
+      "kicks": 2028,
+      "aimed_at_team_mate": 0.021696252465483234,
+      "expected_by_chance": 0.02046967455621302,
+      "z": 0.40273252745372834
+    },
+    "team1.3": {
+      "kicks": 487,
+      "aimed_at_team_mate": 0.07392197125256673,
+      "expected_by_chance": 0.06566221765913757,
+      "z": 1.0688920662611647
+    }
+  }
+}
