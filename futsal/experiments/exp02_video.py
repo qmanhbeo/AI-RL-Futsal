@@ -60,7 +60,7 @@ STORY = [
     clip(FINAL, (BLUE, RED), 117.2, 118.5, "REPLAY", [(117.2, "Workhorse, from four goals down")], speed=0.3, zoom=1.5, hold=2.0),
     card(5.4, YELLOW, ("NOBODY LEARNED TO PASS", 150, PAPER), ("We checked. No player aims at a team-mate more than chance would.", 60, YELLOW)),
     card(5.0, YELLOW, ("WHAT SHOULD THEY LEARN NEXT?", 130, PAPER), ("8 hours of training, on one CPU core", 60, YELLOW),
-         ("github.com/qmanhbeo/RL-projects", 76, PAPER)),
+         ("github.com/qmanhbeo/AI-RL-Futsal", 76, PAPER)),
 ]
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ STORY = [
          ("500 league goals", 130, PAPER), ("29% of everything Tide scored. No other team passed 11%.", 60, YELLOW)),
     card(4.6, YELLOW, ("NOBODY IS IN GOAL", 140, PAPER), ("Not one of the four teams has learned to keep a goalkeeper", 66, YELLOW)),
     card(5.0, YELLOW, ("CAN THEY LEARN TO STOP IT?", 130, PAPER), ("54 minutes of training so far, on one CPU core per pair of teams", 54, YELLOW),
-         ("github.com/qmanhbeo/RL-projects", 76, PAPER)),
+         ("github.com/qmanhbeo/AI-RL-Futsal", 76, PAPER)),
 ]
 
 if __name__ == "__main__":

@@ -56,8 +56,8 @@ STORY = [
     clip(FINAL, NAMED, 0, 30, "FULL MATCH", None, after=3.0, bpm=122.0),
     moment(FINAL, NAMED, "late_goal", "REPLAY", before=1.6, then=0.8, speed=0.3, zoom=1.5, hold=2.0),
     clip(SECOND, NAMED, 13.5, 30.0, "ONE MORE", None, after=2.0, bpm=122.0),
-    card(5.4, YELLOW, ("WHAT SHOULD THEY LEARN NEXT?", 130, PAPER), ("Six hours of training, on one CPU core", 60, YELLOW),
-         ("github.com/qmanhbeo/RL-projects", 76, PAPER)),
+    card(8.0, YELLOW, ("WHAT SHOULD THEY LEARN NEXT?", 130, PAPER), ("Six hours of training, on one CPU core", 60, YELLOW),
+         ("github.com/qmanhbeo/AI-RL-Futsal", 76, PAPER)),
 ]
 
 if __name__ == "__main__":
