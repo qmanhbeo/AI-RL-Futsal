@@ -871,7 +871,9 @@ def commentate(header: dict, frames: list[dict], teams: tuple[str, str]) -> list
     lines = [(0.0, f"Kick-off! {clubs[0]} attack right, {clubs[1]} attack left")]
     busy = 3.0  # do not replace a line before viewers can read it
     last, restart, direct, last_save = -1, False, False, -9.0
-    calls = {total - 60: "One minute left", total - 30: "Thirty seconds left", total - 10: "Ten seconds left"}
+    # Time calls only where the match is long enough for them to mean something.
+    calls = {total - left: text for left, text in ((60, "One minute left"), (30, "Thirty seconds left"),
+                                                   (10, "Ten seconds left")) if total >= 2 * left}
     recent: list[dict] = []
 
     def called(i: int) -> str:  # "Red's number 2" until a player has earned his name

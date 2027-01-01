@@ -173,3 +173,10 @@ def test_a_moment_scene_finds_its_own_time():
     frames = [tick(k, (0, 0, 0.11), (0, 0, 0), score=(0, 0) if k < 5 else (1, 0)) for k in range(10)]
     assert montage.find_moment(HEADER, frames, "late_goal") == pytest.approx(0.5)
     assert montage.find_moment(HEADER, frames, "burst") is None
+
+
+def test_a_short_match_gets_no_calls_it_is_too_short_for():
+    short = {**HEADER, "config": {**HEADER["config"], "match_seconds": 30.0}}
+    frames = [tick(k, (0, 0, 0.11), (0, 0, 0)) for k in range(300)]
+    texts = [text for _, text in render.commentate(short, frames, ("blue", "red"))]
+    assert "Ten seconds left" in texts and "Thirty seconds left" not in texts and "One minute left" not in texts
