@@ -171,7 +171,7 @@ who lofts every kick. Players sprint 5-8% of each match, and nobody finishes nea
 a match, about four in ten straight from kick-off, which the kick-off rule allows (as in futsal).
 
 **The video.** `experiments/exp03_clips.sh RUN FINAL_DIR` records the clips and
-`experiments/exp03_video.py` cuts them (4 minutes 5 seconds). The match of the day was ranked
+`experiments/exp03_video.py` cuts them (5 minutes 57 seconds; every match shown is a full 30-second match). The match of the day was ranked
 first of 400 by `find_final.py`, whose score favours open-play goals, saves, late goals and lead
 changes over runs of kick-off goals: a 3-2 with two saves, two late equalisers and a winner straight
 from kick-off with one second left.
