@@ -97,6 +97,9 @@ def reconcile_log(path: Path, record: dict) -> None:
 
 # Settings a new curriculum stage may change when it branches from an earlier run.
 MATCH_FORMAT = {"reward", "match_seconds", "golden_goal", "random_start", "chance_fraction"}
+# A branch may also resize the sprint reserve, so stamina stays in proportion to a
+# new match length. Nothing else about the physics may change.
+BRANCHABLE = MATCH_FORMAT | {"reserve_distance"}
 
 
 def check_config_matches(saved: dict, current: dict, label: str, allowed: set[str] = frozenset()) -> None:
@@ -249,7 +252,8 @@ def train(args: argparse.Namespace) -> None:
     config = GameConfig(match_seconds=args.seconds, seed=args.seed,
                         golden_goal=args.golden_goal, reward=args.reward, random_start=args.random_start,
                         chance_fraction=args.chance_fraction, stamina_model=getattr(args, "stamina_model", "reserve"),
-                        movement=getattr(args, "movement", "target"))
+                        movement=getattr(args, "movement", "target"),
+                        reserve_distance=getattr(args, "reserve_distance", GameConfig.reserve_distance))
     env = BatchFutsalEnv(args.matches_per_update, config)
     version = code_version()
     historical_matches = int(args.matches_per_update * args.historical_fraction / 2)
@@ -316,7 +320,7 @@ def train(args: argparse.Namespace) -> None:
         if int(saved.get("seed", args.seed)) != args.seed:
             raise ValueError("seed differs from checkpoint; resume with the original --seed")
         check_config_matches(saved.get("game_config", {}), asdict(config), "game configuration",
-                             MATCH_FORMAT if branching else frozenset())
+                             BRANCHABLE if branching else frozenset())
         if "env_rng_states" not in saved:
             raise ValueError("checkpoint predates the batched simulator and its physics fixes; start a new run")
         check_config_matches(saved["train_config"], train_config, "training configuration",
@@ -425,6 +429,8 @@ def main() -> None:
                         help="reserve: sprint reserve above critical speed; pace: the model of commit c7cfb69")
     parser.add_argument("--movement", choices=["target", "push"], default="target",
                         help="target: the input chooses a pace; push: the control of commit c7cfb69")
+    parser.add_argument("--reserve-distance", type=float, default=GameConfig.reserve_distance,
+                        help="metres of the sprint reserve above critical speed; a branch may change it")
     parser.add_argument("--golden-goal", action="store_true", help="training matches end at the first goal")
     parser.add_argument("--random-start", action="store_true", help="start training matches from random positions")
     parser.add_argument("--chance-fraction", type=float, default=0.0,

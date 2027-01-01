@@ -231,6 +231,12 @@ def test_branching_may_change_match_format_but_not_physics(tmp_path):
     args.hidden_size, args.out = 8, str(tmp_path / "c")
     with pytest.raises(ValueError, match="hidden_size"):
         train(args)
+    args.hidden_size, args.out, args.reserve_distance = 16, str(tmp_path / "d"), 12.0  # the reserve may be resized
+    train(args)
+    assert torch.load(tmp_path / "d" / "training_state.pt", weights_only=False)["game_config"]["reserve_distance"] == 12.0
+    args.out, args.movement = str(tmp_path / "e"), "push"
+    with pytest.raises(ValueError, match="movement"):
+        train(args)
 
 
 def test_separate_networks_learn_only_from_their_own_player():

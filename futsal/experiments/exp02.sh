@@ -31,3 +31,7 @@ stage stage1 "${STAGE1_MINUTES:-15}" "" --seconds 8 --golden-goal --random-start
 stage stage2 "${STAGE2_MINUTES:-40}" stage1 --seconds 20 --golden-goal --random-start --chance-fraction 0.2 --matches-per-update 256
 # Full matches need a longer horizon: at 0.995 an early goal is worth almost nothing by full time.
 stage "stage3${REWARD:+-$REWARD}" "${STAGE3_MINUTES:-100}" stage2 --seconds 120 --matches-per-update 32 --gamma 0.999 --reward "${REWARD:-result}"
+# Optional stage 4: 30-second matches from stage 3's players, with the sprint reserve
+# halved (12 m) so tiredness still matters in a short match. STAGE4_MINUTES is
+# cumulative like the others; unset, the stage is skipped.
+stage stage4-30s "${STAGE4_MINUTES:-0}" stage3 --seconds 30 --matches-per-update 128 --gamma 0.999 --reward result --reserve-distance 12
