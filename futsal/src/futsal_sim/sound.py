@@ -36,6 +36,12 @@ def cheer(seconds: float = 2.8) -> np.ndarray:
     return 0.55 * _noise(seconds, 350, 1500, 2) * np.minimum(1, t * 5) * np.exp(-np.maximum(0, t - 0.7) * 1.5)
 
 
+def ooh(seconds: float = 1.6) -> np.ndarray:
+    """The crowd's gasp at a save or a near miss: a rise and fall, lower than a cheer."""
+    t = np.arange(int(seconds * RATE)) / RATE
+    return 0.32 * _noise(seconds, 220, 800, 4) * np.sin(np.pi * np.minimum(1, t / seconds)) ** 1.5
+
+
 def pulse(seconds: float, bpm: float = 112.0) -> np.ndarray:
     """A quiet bass-and-drum loop under the whole video."""
     out = np.zeros(int(seconds * RATE) + RATE)
@@ -54,17 +60,39 @@ def pulse(seconds: float, bpm: float = 112.0) -> np.ndarray:
     return out[:int(seconds * RATE)]
 
 
+def excitement(seconds: float, samples: list[tuple[float, float]]) -> np.ndarray:
+    """The crowd's excitement per audio sample: rises within a fraction of a second, settles over two."""
+    n = int(seconds * RATE)
+    if not samples:
+        return np.zeros(n)
+    hop = RATE // 50
+    times = np.arange(0, n, hop) / RATE
+    at, level = np.array(sorted(samples)).T
+    raw = np.interp(times, at, level, left=0.0, right=0.0)
+    gaps = np.searchsorted(at, times)  # silent where no clip supplied a level nearby
+    near = np.minimum(np.abs(times - at[np.clip(gaps - 1, 0, len(at) - 1)]), np.abs(times - at[np.clip(gaps, 0, len(at) - 1)]))
+    raw[near > 0.2] = 0.0
+    smooth, value = np.zeros_like(raw), 0.0
+    for k, target in enumerate(raw):
+        value += (target - value) * (0.25 if target > value else 0.01)
+        smooth[k] = value
+    return np.interp(np.arange(n) / RATE, times, smooth)
+
+
 def mix(seconds: float, events: list[tuple[float, str, float]], path: str | Path,
         music: list[tuple[float, float, float, float]] | None = None) -> None:
-    """Write a WAV. Events are (time, 'kick' | 'goal' | 'whistle', strength); music is (start, end, bpm, level)."""
+    """Write a WAV. Events are (time, 'kick' | 'goal' | 'whistle' | 'ooh', strength) and (time, 'crowd', level):
+    the crowd's excitement from 0 to 1, sampled over the clips and silent between. Music is (start, end, bpm, level)."""
     track = np.zeros(int(seconds * RATE) + 4 * RATE)
     crowd = _noise(8.0, 250, 900, 3)
-    track[:int(seconds * RATE)] += 0.045 * np.resize(np.concatenate([crowd, crowd[::-1]]), int(seconds * RATE))
+    murmur = np.resize(np.concatenate([crowd, crowd[::-1]]), int(seconds * RATE))
+    track[:int(seconds * RATE)] += murmur * (0.045 + 0.13 * excitement(seconds, [(at, level) for at, kind, level in events if kind == "crowd"]))
+    events = [event for event in events if event[1] != "crowd"]
     for start, end, bpm, level in music or [(0.0, seconds, 112.0, 1.0)]:
         loop = pulse(end - start, bpm) * level
         track[int(start * RATE):int(start * RATE) + len(loop)] += loop
     for at, kind, strength in events:
-        sound = {"kick": lambda: kick(strength), "goal": cheer, "whistle": whistle}[kind]()
+        sound = {"kick": lambda: kick(strength), "goal": cheer, "whistle": whistle, "ooh": ooh}[kind]()
         start = int(at * RATE)
         track[start:start + len(sound)] += sound[:max(0, len(track) - start)]
     track = np.tanh(track[:int(seconds * RATE)] * 1.2)

@@ -120,7 +120,7 @@ def wrap(text: str, size: int, width: float) -> list[str]:
         if cost < best_cost:
             best, best_cost = k, cost
     first, rest = " ".join(words[:best]), " ".join(words[best:])
-    return [first] + wrap(rest, size, width) if text_sprite(rest, size, PAPER).shape[1] > width else [first, rest]
+    return wrap(first, size, width) + wrap(rest, size, width)  # either half may still be too wide
 
 
 def text_block(frame, text, x, y, size, colour=PAPER, width=1600, anchor="mm", stroke=0, alpha=1.0, spacing=1.15):
@@ -402,6 +402,8 @@ def timeline(header: dict, frames: list[dict], start: float, end: float, speed: 
     half = np.array([cfg["pitch_length"] / 2, cfg["pitch_width"] / 2])
     inside = half - cfg.get("player_radius", 0.36)  # players never leave the pitch
     keys = ("player_positions", "player_velocities", "ball_position", "ball_velocity", "stamina")
+    if frames and "reserve_slow" in frames[0]:  # the sprint reserve's slow part, recorded since commit 80b075f
+        keys += ("reserve_slow",)
     out = []
     first = max(0, int(round(start / dt)))
     last = min(len(frames) - 1, int(round(end / dt)))
@@ -567,7 +569,7 @@ class MatchRenderer:
             if i == 6:
                 self._ball(frame, ball, ball_speed)
             else:
-                self._player(frame, i, pos[i], speed[i], s["stamina"][i])
+                self._player(frame, i, pos[i], speed[i], *self.legs(s, i), index)
         arena.draw_near(frame, cam)
         self._marks(frame, near=True)
         self._names(frame)
@@ -575,6 +577,14 @@ class MatchRenderer:
         self._hud(frame, s)
         self.previous = pos.copy()
         return frame
+
+    def legs(self, s: dict, i: int) -> tuple[float, float | None]:
+        """What the stamina bar shows: the sprint left, and how deep the tiredness goes.
+
+        With the sprint reserve, top speed follows its fast part, so the bar is that
+        part; a thin line under it is the slow part. Older replays show stamina alone.
+        """
+        return sprint_left(self.config, s, i)
 
     def _keep_clear(self, pos, ball, reach, snap: bool) -> None:
         """Shift the camera so the ball and nearby players stay out from under the scoreboard and caption."""
@@ -651,7 +661,7 @@ class MatchRenderer:
                 mark[3] += 1 / FPS
             self.marks = [m for m in self.marks if m[3] < 0.5]
 
-    def _player(self, frame, i, xy, speed, stamina) -> None:
+    def _player(self, frame, i, xy, speed, stamina, deep=None, index=0) -> None:
         _, kit, dark, people = self.teams[i // 3]
         name, style = people[i % 3]
         f = self.facing[i]
@@ -693,12 +703,19 @@ class MatchRenderer:
         if f[1] < 0.45:  # the near touchline is -y, so this player faces the camera
             for eye in (-0.36, 0.36):
                 disc(frame, x + r * (eye + 0.4 * f[0]), y + r * 0.18, max(1.5, r * 0.13), INK)
-        # The stamina bar scales with the player and sits clear of his hair.
-        w, h = 0.34 * m, max(4.0, 0.08 * m)
-        top = crown - 0.1 * m - h
-        panel(frame, max(0, x - w - 2), max(0, top - 2), max(0, min(W, x + w + 2)), max(0, top + h + 2), INK)
-        colour = (110, 224, 130) if stamina > 0.6 else (250, 200, 60) if stamina > 0.3 else (244, 84, 60)
-        panel(frame, max(0, x - w), max(0, top), max(0, min(W, x - w + 2 * w * stamina)), max(0, top + h), colour)
+        # The stamina bar scales with the player and sits clear of his hair. It shows
+        # the sprint he has left; red means his top speed is down by a third or more,
+        # and it pulses when nearly empty. A thin line under it is the deeper tiredness.
+        w, h = 0.48 * m, max(6.0, 0.12 * m)
+        under = 0.0 if deep is None else max(3.0, 0.04 * m)
+        top = crown - 0.1 * m - h - under
+        panel(frame, max(0, x - w - 2), max(0, top - 2), max(0, min(W, x + w + 2)), max(0, top + h + under + 2), INK)
+        colour = (110, 224, 130) if stamina > 0.6 else (250, 200, 60) if stamina > TIRED else (244, 84, 60)
+        alpha = 1.0 if stamina > 0.2 else 0.55 + 0.45 * abs(np.sin(index * 0.35))
+        panel(frame, max(0, x - w), max(0, top), max(0, min(W, x - w + 2 * w * stamina)), max(0, top + h), colour, alpha)
+        if deep is not None:
+            panel(frame, max(0, x - w), max(0, top + h + 1), max(0, min(W, x - w + 2 * w * deep)), max(0, top + h + under),
+                  (150, 170, 230))
         self.tops[i] = (x, top - 2, m)
 
     def _names(self, frame) -> None:
@@ -756,6 +773,55 @@ class MatchRenderer:
                 label(frame, f"{team[0]} GOAL", cx, 176, 92, INK if team[0] == "VOLT" else PAPER)
 
 
+TIRED = 0.4  # sprint left below which a player's top speed is down by about a third or more
+
+
+def sprint_left(config: dict, s: dict, i: int) -> tuple[float, float | None]:
+    """The fast part of player i's reserve as a share of full, and the slow part's, or stamina alone."""
+    if config.get("stamina_model") == "reserve" and "reserve_slow" in s:
+        fast_share = config["reserve_fast_share"]
+        slow = float(s["reserve_slow"][i])
+        return (float(np.clip((s["stamina"][i] - slow) / fast_share, 0, 1)),
+                float(np.clip(slow / (1 - fast_share), 0, 1)))
+    return float(s["stamina"][i]), None
+
+
+def stamina_moments(header: dict, frames: list[dict]) -> list[dict]:
+    """Moments where tiredness shows, from the recorded reserve alone.
+
+    "gassed": a player near the ball runs his sprint down to TIRED (top speed down
+    by a third or more). "burst": a player with plenty of sprint left, running near
+    top speed, goes past a tired rival near the ball.
+    """
+    cfg = header["config"]
+    if cfg.get("stamina_model") != "reserve" or not frames or "reserve_slow" not in frames[0]:
+        return []
+    top = cfg["player_max_speed"] * cfg["player_drag"]
+    moments, quiet = [], {}
+    previous = None
+    for f in frames:
+        t = f["time"]
+        left = np.array([sprint_left(cfg, f, i)[0] for i in range(6)])
+        pos, ball = np.array(f["player_positions"]), np.array(f["ball_position"][:2])
+        speed = np.linalg.norm(np.array(f["player_velocities"]), axis=1)
+        near = np.linalg.norm(pos - ball, axis=1)
+        if previous is not None:
+            for i in range(6):
+                if previous[i] > TIRED >= left[i] and near[i] < 8 and t >= quiet.get(("gassed", i), -1):
+                    moments.append({"time": t, "kind": "gassed", "player": i})
+                    quiet[("gassed", i)] = t + 20
+            for i in range(6):
+                for j in range(6):
+                    if i // 3 == j // 3 or left[i] < 0.7 or left[j] > TIRED or speed[i] < 0.8 * top:
+                        continue
+                    if (near[i] < 4 and near[j] < 4 and np.linalg.norm(pos[i] - pos[j]) < 3 and speed[i] > speed[j] + 1.5
+                            and t >= quiet.get(("burst", i), -1)):
+                        moments.append({"time": t, "kind": "burst", "player": i, "rival": j})
+                        quiet[("burst", i)] = t + 8
+        previous = left
+    return moments
+
+
 def names_of(teams: tuple[str, str]) -> list[str]:
     return [person[0] for team in teams for person in TEAMS[team][3]]
 
@@ -807,8 +873,19 @@ def commentate(header: dict, frames: list[dict], teams: tuple[str, str]) -> list
     last, restart, direct, last_save = -1, False, False, -9.0
     calls = {total - 60: "One minute left", total - 30: "Thirty seconds left", total - 10: "Ten seconds left"}
     recent: list[dict] = []
+
+    def called(i: int) -> str:  # "Red's number 2" until a player has earned his name
+        return f"{clubs[i // 3]}'s number {i % 3 + 1}" if names[i].startswith("NO.") else names[i].title()
+
+    tired = {round(m["time"], 3): m for m in stamina_moments(header, frames)}
     for before, now in zip(frames, frames[1:]):
         t = now["time"]
+        moment = tired.get(round(t, 3))
+        if moment and t >= busy and now["score"] == before["score"]:
+            text = (f"{called(moment['player'])} is out of gas" if moment["kind"] == "gassed"
+                    else f"Fresh legs! {called(moment['player'])} burns past {called(moment['rival'])}")
+            lines.append((t, text))
+            busy = t + reading_seconds(text)
         recent = (recent + [before])[-8:]
         if now["score"] != before["score"]:
             team = 0 if now["score"][0] > before["score"][0] else 1
