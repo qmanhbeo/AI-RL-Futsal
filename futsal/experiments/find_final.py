@@ -49,9 +49,18 @@ def watchability(header: dict, frames: list[dict]) -> dict:
     a, b = frames[-1]["score"]
     moments = render.stamina_moments(header, frames)
     bursts = sum(m["kind"] == "burst" for m in moments)
-    score = (min(goals, 8) + 2.5 * lead_changes + 2 * equalisers + 2 * late + 1.2 * saves + 0.4 * long_shots
-             + 1.5 * bursts + (2 if abs(a - b) <= 1 and goals >= 2 else 0))
-    return {"score": round(float(score), 2), "final": [a, b], "goals": goals, "lead_changes": lead_changes,
+    # Goals straight from kick-off are fun once and dull in a row: count open play above them,
+    # and count a lead change or equaliser only when it comes from open play.
+    lines = render.commentate(header, frames, ("blue", "red"))
+    kickoff = sum("Straight from kickoff" in text for _, text in lines)
+    open_play = goals - kickoff
+    swings = [text for _, text in lines if ("scores" in text or "Straight from kickoff" in text)]
+    open_swings = sum(1 for text in swings if "Straight" not in text and ("all square" in text or "lead" in text))
+    score = (min(open_play, 6) * 1.5 + 0.4 * min(kickoff, 3) + 1.5 * lead_changes + 1.0 * equalisers + 2 * late
+             + 1.5 * saves + 0.6 * long_shots + 2.0 * bursts + 0.8 * open_swings + (2 if abs(a - b) <= 1 and goals >= 2 else 0)
+             - 1.0 * max(0, kickoff - 2))
+    return {"score": round(float(score), 2), "final": [a, b], "goals": goals, "kickoff_goals": kickoff,
+            "lead_changes": lead_changes,
             "equalisers": equalisers, "late_goals": late, "saves": saves, "long_shots": int(long_shots), "bursts": bursts}
 
 

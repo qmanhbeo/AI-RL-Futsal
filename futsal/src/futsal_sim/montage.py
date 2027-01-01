@@ -53,7 +53,7 @@ def first_moment(header, ticks, pick):
 def moment_caption(found, teams):
     """What a replay of a stamina moment says, in the commentary's words; None for a goal."""
     names, clubs = render.names_of(teams), [render.TEAMS[t][0].title() for t in teams]
-    called = lambda i: f"{clubs[i // 3]}'s number {i % 3 + 1}" if names[i].startswith("NO.") else names[i].title()
+    called = lambda i: f"{clubs[i // 3]} number {i % 3 + 1}" if names[i].startswith("NO.") else names[i].title()
     if found["kind"] == "burst":
         return f"Fresh legs! {called(found['player'])} burns past {called(found['rival'])}"
     if found["kind"] == "gassed":

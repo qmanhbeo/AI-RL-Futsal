@@ -42,11 +42,13 @@ def main() -> None:
     parser.add_argument("--team1", default=None, help="optional team 1 checkpoint")
     parser.add_argument("--deterministic", action="store_true")
     parser.add_argument("--out", default="runs/match.jsonl")
+    parser.add_argument("--reserve-distance", type=float, default=GameConfig.reserve_distance,
+                        help="the sprint reserve the checkpoints were trained with (12 for 30-second matches)")
     args = parser.parse_args()
     torch.manual_seed(args.seed)
     paths = [args.team0, args.team1]
     policies = [load_policy(path) if path else TeamPolicy(BatchFutsalEnv.OBSERVATION_SIZE) for path in paths]
-    config = GameConfig(match_seconds=args.seconds)
+    config = GameConfig(match_seconds=args.seconds, reserve_distance=args.reserve_distance)
     env, _, frames = play_matches(policies, [args.seed], config, args.deterministic, record=True)
     write_replay(args.out, frames[0], config, args.seed, [checkpoint_identity(path) for path in paths],
                  deterministic=args.deterministic)

@@ -136,3 +136,42 @@ last quarter), nobody spends time near empty, and kick-offs are taken again (4 o
 Sprinting is unchanged: 5-6% of the time in the first quarter, about 1% after. With fixed behaviours
 pacing still outscores chasing (205-155 and 211-142). Whether trained players learn to bank the
 reserve for bursts is still open after 37 minutes of full matches.
+
+## Final run (1 January 2027)
+
+Three seeds (11, 12, 13) of `experiments/exp02.sh 3 SEED RUN`, one core each: stages 1 and 2 as
+in experiment 02 (15 and 40 minutes), stage 3 of 2-minute matches to 2 hours, then, at Manh's
+choice, stage 4 of 30-second matches with the reserve halved to 12 m (`STAGE4_MINUTES`, branched
+from stage 3, 128 matches per update). Checkpoints were copied every 10 minutes to the project's
+shared folder.
+
+**2-hour check (2-minute matches).** Players sprinted 9-10% of the time in the first 30 seconds
+and under 1% after; speed 2.7-2.9 m/s after the first quarter, kicks level, nobody near empty,
+3-6.5 goals a match. The switch to 30-second matches keeps the lively first part.
+
+**Why 12 m.** Fixed behaviours in 30-second matches, 320 matches, goals for the pacing
+`interval` team against `chase`: full 24 m reserve 345-388 (the reserve lasts a chaser the whole
+match), 12 m 361-339, 8 m 308-327.
+
+**Has learning levelled off?** `experiments/progress_check.py`: the newest players of a seed
+against their own snapshots, 200 30-second matches in each colour; share of points, mean of the
+two colours:
+
+| Training time | Seed 11, vs 30 min earlier | Seed 12 | Seed 13 |
+| --- | --- | --- | --- |
+| 4 hours (2 h of 30-second matches) | 0.56 | 0.56 | 0.65 |
+| 5 hours | 0.53 | 0.59 | 0.50 |
+| 6 hours | 0.53 (0.57 vs 1 h earlier) | 0.55 (0.59) | 0.51 (0.52) |
+
+Seeds 11 and 13 stopped at 6 hours; seed 12 trained on.
+
+**What the 6-hour players of seed 12 do** (`styles.py`, 300 matches of 30 s): each team has a
+keeper (in goal 95% and 84% of the match), a striker (1.2 and 0.9 goals a match) and a midfielder
+who lofts every kick. Players sprint 5-8% of each match, and nobody finishes near empty. 2.4 goals
+a match, about four in ten straight from kick-off, which the kick-off rule allows (as in futsal).
+
+**The video.** `experiments/exp03_clips.sh RUN FINAL_DIR` records the clips and
+`experiments/exp03_video.py` cuts them (4 minutes 5 seconds). The match of the day was ranked
+first of 400 by `find_final.py`, whose score favours open-play goals, saves, late goals and lead
+changes over runs of kick-off goals: a 3-2 with two saves, two late equalisers and a winner straight
+from kick-off with one second left.

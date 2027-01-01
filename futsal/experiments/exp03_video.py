@@ -1,0 +1,64 @@
+"""Final video of the sprint-reserve run (seed 12). Every clip is an unedited replay
+of identified checkpoints; the clips are recorded by experiments/exp03_clips.sh.
+
+Players are numbered until the moment they earn a name. Their names come from
+styles.py on the final checkpoints (docs/STAMINA_RESERVE.md, "Final run").
+
+  python experiments/exp03_video.py --data FINAL_DIR --out FINAL_DIR/final.mp4
+"""
+
+from futsal_sim.montage import card, clip, compare, main, moment
+from futsal_sim.render import PAPER, TEAMS, YELLOW
+
+BLUE_KIT, RED_KIT = TEAMS["blue"][1:3], TEAMS["red"][1:3]
+TEAMS["rockets"] = ("ROCKETS", *BLUE_KIT, (("THE GLOVES", "cap"), ("FAST START", "mohawk"), ("MOONBALL", "band")))
+TEAMS["comets"] = ("COMETS", *RED_KIT, (("SKYLARK", "cap"), ("BRICK", "mohawk"), ("QUICK DRAW", "band")))
+
+
+def unnamed(team: str) -> str:
+    """The same team before any player has earned a name."""
+    club, kit, dark, people = TEAMS[team]
+    TEAMS[f"{team}-0"] = (club, kit, dark, tuple((f"NO. {i + 1}", style) for i, (_, style) in enumerate(people)))
+    return f"{team}-0"
+
+
+BLUE, RED = "rockets", "comets"
+EARLY = (unnamed(BLUE), unnamed(RED))
+NAMED = (BLUE, RED)
+FINAL, SECOND, PINGPONG, SAME = "clips/final_50126.jsonl", "clips/final_40334.jsonl", "clips/pingpong_40018.jsonl", "clips/same_final.jsonl"
+
+STORY = [
+    clip(FINAL, NAMED, 23.5, 30.0, "", [(23.5, "Six AI players. Thirty seconds a match."), (25.0, "2-2, five seconds left..."),
+                                        (27.8, "The Rockets kick off..."), (28.7, "...and score straight from it!")], hold=1.2),
+    card(3.4, YELLOW, ("NOBODY TAUGHT THEM TO PLAY", 140, PAPER), ("Here is everything they were given", 66, YELLOW)),
+    card(3.6, YELLOW, ("SIX PLAYERS, SIX SEPARATE BRAINS", 124, PAPER), ("Each one learns only from its own experience", 64, YELLOW)),
+    clip(SAME, EARLY, 1.0, 1.1, "WHAT THEY SEE", [], kind="senses", zoom=0.94),
+    clip(SAME, EARLY, 13.8, 15.8, "WHAT THEY CAN DO", [(13.8, "Seven controls, ten decisions a second")], kind="controls", speed=0.3, zoom=1.15),
+    dict(kind="rewards", seconds=9.0, bpm=112.0),
+    card(5.0, YELLOW, ("AND THEY GET TIRED", 140, PAPER), ("Jogging is free. Sprinting burns a reserve.", 64, YELLOW),
+         ("A short breather brings a sprint back. Based on how athletes tire.", 54, PAPER)),
+    clip(SAME, EARLY, 8.0, 12.5, "THE BAR: SPRINT LEFT", [(8.0, "Red's number 1 has been sprinting"), (9.6, "Bar in the red: he is out of gas")], speed=0.8),
+    compare(["clips/same_e0.jsonl", "clips/same_e1510.jsonl", SAME], ["0 MIN", "2 HOURS", "6 HOURS"], EARLY, 0.0, 12.0,
+            "The same kick-off after more and more training"),
+    clip("clips/e0/match_60000.jsonl", EARLY, 0.0, 6.0, "0 MIN OF TRAINING", [(0.0, "They move at random"), (3.0, "Nobody touches the ball")]),
+    clip("clips/e820/match_61048.jsonl", EARLY, 20.5, 24.6, "40 MIN", None),
+    clip("clips/e1510/match_62033.jsonl", EARLY, 14.5, 19.5, "2 HOURS", None),
+    card(5.0, YELLOW, ("THIRTY-SECOND MATCHES", 130, PAPER), ("After two hours the matches got shorter, and the reserve was halved", 58, YELLOW),
+         ("Shorter matches, quicker lessons", 54, PAPER)),
+    card(5.0, YELLOW, ("KICK-OFF KINGS", 190, PAPER), ("Both teams found the same shortcut", 66, YELLOW),
+         ("Four in every ten goals now come straight from kick-off", 54, PAPER)),
+    clip(PINGPONG, NAMED, 1.5, 13.2, "6 HOURS", None, hold=0.9, bpm=122.0),
+    dict(kind="cast", seconds=9.0, bpm=112.0, teams=NAMED, notes=[
+        "Keeper, in goal 95% of the match.", "1.2 goals a match, half from kick-off.", "Lofts every single kick.",
+        "Lofts every kick, from midfield.", "Keeper, in goal 84% of the match.", "0.9 goals a match, 44% from kick-off."]),
+    card(5.0, YELLOW, ("MATCH OF THE DAY", 170, PAPER), ("We played 800 matches between the final players", 62, YELLOW),
+         ("This was the best one, in full", 66, PAPER)),
+    clip(FINAL, NAMED, 0, 30, "FULL MATCH", None, after=3.0, bpm=122.0),
+    moment(FINAL, NAMED, "late_goal", "REPLAY", before=1.6, then=0.8, speed=0.3, zoom=1.5, hold=2.0),
+    clip(SECOND, NAMED, 13.5, 30.0, "ONE MORE", None, after=2.0, bpm=122.0),
+    card(5.4, YELLOW, ("WHAT SHOULD THEY LEARN NEXT?", 130, PAPER), ("Six hours of training, on one CPU core", 60, YELLOW),
+         ("github.com/qmanhbeo/RL-projects", 76, PAPER)),
+]
+
+if __name__ == "__main__":
+    main(STORY)

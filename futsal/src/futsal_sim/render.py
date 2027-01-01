@@ -743,7 +743,10 @@ class MatchRenderer:
         for sign, team, score in ((-1, self.teams[0], s["score"][0]), (1, self.teams[1], s["score"][1])):
             a, b = sorted((cx + sign * 74, cx + sign * 400))
             panel(frame, a, y0, b, y1, team[1])
-            label(frame, team[0], cx + sign * 285, (y0 + y1) / 2, 54, INK if team[0] == "VOLT" else PAPER)
+            size = 54  # shrink a long club name to fit its panel
+            while size > 30 and text_sprite(team[0], size, PAPER).shape[1] > 220:
+                size -= 4
+            label(frame, team[0], cx + sign * 285, (y0 + y1) / 2, size, INK if team[0] == "VOLT" else PAPER)
             a, b = sorted((cx + sign * 74, cx + sign * 160))
             panel(frame, a, y0, b, y1, PAPER)
             label(frame, str(score), cx + sign * 117, (y0 + y1) / 2, 64, INK)
@@ -877,7 +880,7 @@ def commentate(header: dict, frames: list[dict], teams: tuple[str, str]) -> list
     recent: list[dict] = []
 
     def called(i: int) -> str:  # "Red's number 2" until a player has earned his name
-        return f"{clubs[i // 3]}'s number {i % 3 + 1}" if names[i].startswith("NO.") else names[i].title()
+        return f"{clubs[i // 3]} number {i % 3 + 1}" if names[i].startswith("NO.") else names[i].title()
 
     tired = {round(m["time"], 3): m for m in stamina_moments(header, frames)}
     for before, now in zip(frames, frames[1:]):
