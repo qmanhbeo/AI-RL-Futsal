@@ -120,7 +120,9 @@ def scenes(root: Path, story: list[dict]):
         painter = render.MatchRenderer(header, scene["teams"], "", scene["tag"], f"checkpoints {episodes}, seed {header['seed']}",
                                        commentary=lines, zoom=scene["zoom"])
         if kind == "senses":
-            states = [{**states[0], "kicker": -1}] * int(render.senses_seconds() * FPS)
+            # A true freeze: no velocity, so legs do not run in place and the ball does not spin.
+            still = {**states[0], "kicker": -1, "player_velocities": np.zeros((6, 2)), "ball_velocity": np.zeros(3)}
+            states = [still] * int(render.senses_seconds() * FPS)
         if scene["after"]:
             last = {**states[-1], "time": header["config"]["match_seconds"], "player_velocities": np.zeros((6, 2)),
                     "ball_velocity": np.zeros(3), "kicker": -1}
@@ -166,6 +168,9 @@ def paint(scene, painter, states):
         frame = painter.draw(state, i)
         if scene["kind"] == "senses":
             render.draw_senses(frame, painter, state, player, i / FPS)
+            if not scene.get("headline", True):  # the card before the scene already said it
+                yield frame
+                continue
             headline = f"{render.observation_count(painter.config)} exact numbers, 10 times a second. No camera. No talking."
             sprite = render.text_sprite(headline, 58, PAPER)
             render.panel(frame, render.W / 2 - sprite.shape[1] / 2 - 30, 124, render.W / 2 + sprite.shape[1] / 2 + 30, 200, render.INK, 0.85)
