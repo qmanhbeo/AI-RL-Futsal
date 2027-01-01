@@ -57,6 +57,7 @@ def describe(policies: list[TeamPolicy], seeds: range, config: GameConfig) -> di
             "from_own_goal": float(depth[:, :, i].mean()), "guarding": float(guarding[:, :, i].mean()),
             "nearest_team_mate_to_ball": float((reach[:, :, i // 3 * 3:i // 3 * 3 + 3].argmin(axis=2) == i % 3).mean()),
             "speed": float(speed[:, :, i].mean()), "final_stamina": float(env.stamina[:, i].mean()),
+            "sprinting": float((speed[:, :, i] > 0.8 * config.player_max_speed * config.player_drag).mean()),
             "kicks": float(stats["kicks"][:, i].mean()), "loft_share": float(lofts[i] / max(1, shots[i])),
             "goals": float(goals[i, 0] / env.n), "own_goals": float(goals[i, 1] / env.n),
             "kickoff_goals": float(goals[i, 2] / env.n),
@@ -73,9 +74,12 @@ def main() -> None:
     parser.add_argument("--matches", type=int, default=60)
     parser.add_argument("--seed", type=int, default=70000)
     parser.add_argument("--out")
+    parser.add_argument("--seconds", type=float, default=GameConfig.match_seconds)
+    parser.add_argument("--reserve-distance", type=float, default=GameConfig.reserve_distance)
     args = parser.parse_args()
+    config = GameConfig(match_seconds=args.seconds, reserve_distance=args.reserve_distance)
     result = describe([load_policy(args.team0), load_policy(args.team1)],
-                      range(args.seed, args.seed + args.matches), GameConfig())
+                      range(args.seed, args.seed + args.matches), config)
     print("record", result["record"])
     for row in result["teams"] + result["players"]:
         print(json.dumps({k: round(v, 2) if isinstance(v, float) else v for k, v in row.items()}))
