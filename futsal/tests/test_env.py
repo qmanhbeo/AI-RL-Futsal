@@ -410,3 +410,45 @@ def test_movement_input_chooses_a_pace_and_push_movement_is_still_available():
     assert pushed > 0.8 * env.top_speed  # the old push reaches near top speed at half input
     with pytest.raises(ValueError):
         make_env(1, movement="teleport")
+
+
+def shot_at_player(height=0.11, speed=16.0, **kwargs):
+    """A ball fired along +x at Blue 2, standing in its path; returns whether it got past him."""
+    env = make_env(1, **kwargs)
+    env.player_pos[0] = [[-14, 7], [0.0, 0.0], [-10, 7], [14, -7], [10, -7], [10, 7]]
+    env.ball_pos[0] = [-3.0, 0.03, height]
+    env.ball_vel[0] = [speed, 0.0, 0.0]
+    env.ball_vel[0, 2] = 0.0
+    for _ in range(4):
+        env.step(np.zeros((1, 6, 7)))
+        if env.ball_pos[0, 2] > height:  # keep a lofted ball at its height for the test
+            pass
+    return env.ball_pos[0, 0] > 0.5
+
+
+def test_a_fast_low_shot_cannot_skip_through_a_player():
+    assert not shot_at_player(speed=16.0)
+
+
+def test_the_whole_body_blocks_a_lofted_ball_but_not_one_over_his_head():
+    def through(z0, **kwargs):
+        env = make_env(1, **kwargs)
+        env.player_pos[0] = [[-14, 7], [0.0, 0.0], [-10, 7], [14, -7], [10, -7], [10, 7]]
+        env.ball_pos[0] = [-1.0, 0.0, z0]
+        env.ball_vel[0] = [8.0, 0.0, 9.81 * 0.1]  # about level flight over the next few substeps
+        for _ in range(3):
+            env.step(np.zeros((1, 6, 7)))
+        return env.ball_pos[0, 0] > 0.5
+    assert not through(1.5)  # chest height: blocked
+    assert through(1.5, ball_block_height=1.0, swept_contacts=False)  # the old physics let it through
+    assert through(2.2)  # over his head
+
+
+def test_a_kick_is_not_blocked_by_its_own_kicker():
+    env = make_env(1)
+    env.player_pos[0] = [[-14, 7], [0.0, 0.0], [-10, 7], [14, -7], [10, -7], [10, 7]]
+    env.ball_pos[0] = [0.6, 0.0, 0.11]
+    env.step(kick(env, 1, x=1.0, y=0.0, power=1.0))
+    assert env.kicker[0] == 1
+    env.step(np.zeros((1, 6, 7)))
+    assert env.ball_pos[0, 0] > 2.0

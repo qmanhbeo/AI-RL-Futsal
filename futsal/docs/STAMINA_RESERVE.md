@@ -175,3 +175,15 @@ a match, about four in ten straight from kick-off, which the kick-off rule allow
 first of 400 by `find_final.py`, whose score favours open-play goals, saves, late goals and lead
 changes over runs of kick-off goals: a 3-2 with two saves, two late equalisers and a winner straight
 from kick-off with one second left.
+
+## A gap in the body physics (2 January 2027)
+
+Manh noticed the ball sometimes seemed to go through the goalkeeper. It did. Players blocked the
+ball only below 1.0 m, though they are drawn 1.8 m tall, and a fast shot could pass through a body
+between two substeps without touching it (0.4 m per substep at 16 m/s). Replaying 300 matches of
+the 6-hour seed-12 players: 95% of their goals came with the ball above 1 m at some point, so the
+"lofts every kick" style largely exploits the gap. With the whole body blocking up to 1.8 m and
+swept contacts (`ball_block_height=1.8`, `swept_contacts=True`, now the default), the same
+players score 1.17 goals a match instead of 2.35. `ball_block_height=1.0, swept_contacts=False`
+reproduces the earlier physics; the checkpoints so far were trained on it and need retraining to
+play the fixed physics well.

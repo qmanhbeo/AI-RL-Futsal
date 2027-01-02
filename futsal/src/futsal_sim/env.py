@@ -91,6 +91,14 @@ class GameConfig:
     movement_curve: float = 0.6
     kickoff_position_noise: float = 0.2
     ball_start_noise: float = 0.4
+    # Players block the ball up to this height: their whole body, as drawn. Commit
+    # c7cfb69 and the runs up to 2f20cdc used 1.0 m, so a lofted ball passed through
+    # chests and heads. With swept_contacts a ball is also stopped by any player it
+    # crosses between substeps, instead of only one it ends a substep inside, so a
+    # fast shot cannot skip through a body (the player who just kicked is exempt,
+    # so a kick is never blocked by its own kicker).
+    ball_block_height: float = 1.8
+    swept_contacts: bool = True
     # Ball motion and body contacts are integrated in substeps: at 16 m/s a
     # single 0.1 s step would carry a shot straight through a defender.
     ball_substeps: int = 4
@@ -328,7 +336,10 @@ class BatchFutsalEnv:
         self._resolve_player_collisions()
         self._hold_kickoff_positions()
         for _ in range(self.config.ball_substeps):
+            start = self.ball_pos.copy()
             self._update_ball()
+            if self.config.swept_contacts:
+                self._sweep_player_ball_contacts(start)
             self._resolve_player_ball_contacts()
         self._apply_kick(actions)
         self._update_kickoff(dt)
@@ -559,7 +570,7 @@ class BatchFutsalEnv:
         for i in range(self.N_PLAYERS):
             delta = self.ball_pos[:, :2] - self.player_pos[:, i]
             dist = np.linalg.norm(delta, axis=1)
-            m = np.flatnonzero((dist < reach) & (self.ball_pos[:, 2] <= 1.0))
+            m = np.flatnonzero((dist < reach) & (self.ball_pos[:, 2] <= cfg.ball_block_height))
             if m.size == 0:
                 continue
             normal = np.where(dist[m, None] < 1e-8, [1.0, 0.0], delta[m] / np.maximum(dist[m, None], 1e-8))
@@ -567,6 +578,40 @@ class BatchFutsalEnv:
             approach = np.einsum("ij,ij->i", self.ball_vel[m, :2] - self.player_vel[m, i], normal)
             self.ball_vel[m, :2] -= 1.25 * np.minimum(0.0, approach)[:, None] * normal
             self.ball_vel[m, :2] += self.player_vel[m, i] * (0.08 / cfg.ball_substeps)
+
+    def _sweep_player_ball_contacts(self, start: np.ndarray) -> None:
+        """Stop a ball that crossed a player's body during the substep but ended outside it."""
+        cfg = self.config
+        reach = cfg.player_radius + cfg.ball_radius
+        end = self.ball_pos
+        path = end[:, :2] - start[:, :2]
+        length2 = np.maximum(np.einsum("ij,ij->i", path, path), 1e-12)
+        flew = length2 < 1.5 ** 2  # a jump further than any shot in one substep is a restart after a goal
+        best_t = np.full(self.n, np.inf)
+        who = np.full(self.n, -1)
+        for i in range(self.N_PLAYERS):
+            rel = start[:, :2] - self.player_pos[:, i]
+            b = np.einsum("ij,ij->i", rel, path)
+            c = np.einsum("ij,ij->i", rel, rel) - reach ** 2
+            disc = b * b - length2 * c
+            t = (-b - np.sqrt(np.maximum(disc, 0.0))) / length2  # first touch along the path, 0-1
+            z = start[:, 2] + t * (end[:, 2] - start[:, 2])
+            ends_inside = np.linalg.norm(end[:, :2] - self.player_pos[:, i], axis=1) < reach
+            hit = ((disc > 0) & (c > 0) & (t >= 0) & (t <= 1) & (z <= cfg.ball_block_height) & ~ends_inside
+                   & (self.kicker != i) & flew & (t < best_t))
+            best_t = np.where(hit, t, best_t)
+            who = np.where(hit, i, who)
+        m = np.flatnonzero(who >= 0)
+        if m.size == 0:
+            return
+        i, t = who[m], best_t[m]
+        self.ball_pos[m] = start[m] + t[:, None] * (end[m] - start[m])
+        normal = self.ball_pos[m, :2] - self.player_pos[m, i]
+        normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-8)
+        self.ball_pos[m, :2] = self.player_pos[m, i] + normal * (reach + 1e-4)
+        approach = np.einsum("ij,ij->i", self.ball_vel[m, :2] - self.player_vel[m, i], normal)
+        self.ball_vel[m, :2] -= 1.25 * np.minimum(0.0, approach)[:, None] * normal
+        self.ball_vel[m, :2] += self.player_vel[m, i] * (0.08 / cfg.ball_substeps)
 
     def _apply_kick(self, actions: np.ndarray) -> None:
         """Let the nearest ready player in range strike the ball (world-frame actions)."""
