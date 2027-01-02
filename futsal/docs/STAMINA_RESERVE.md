@@ -187,3 +187,24 @@ swept contacts (`ball_block_height=1.8`, `swept_contacts=True`, now the default)
 players score 1.17 goals a match instead of 2.35. `ball_block_height=1.0, swept_contacts=False`
 reproduces the earlier physics; the checkpoints so far were trained on it and need retraining to
 play the fixed physics well.
+
+## Retrained on the fixed physics (2 January 2027)
+
+Same schedule as the final run, three seeds (11, 12, 13): `STAGE3_MINUTES=120 STAGE4_MINUTES=360
+bash experiments/exp02.sh 3 SEED RUN`, about 4,020 updates each.
+
+- At 2 hours (40 matches of 120 s): balls above 1 m gave 14-60% of goals (95% before the fix),
+  4.3-5.0 goals a match, nobody near an empty reserve; sprinting about 8-10% of the time in the
+  first 30 seconds and about 1% after.
+- At 6 hours (`experiments/progress_check.py`, 300 matches a colour, 30 s, reserve 12 m), the
+  newest players' share of points against their own snapshots from 1 hour / 30 minutes earlier:
+  seed 11 60% / 58%, seed 12 50% / 50%, seed 13 60% / 56%. Seed 12 has levelled off; 11 and 13
+  still gain slowly.
+- Balance over the last 50 updates: seed 11 is the most even (team 0 wins 40%, draws 45%,
+  1.35 goals a match); in seed 12 team 0 wins 78% (2.5 goals a match); seed 13 scores 0.9 a match.
+- Seed 11's final players (styles, 400 matches): 0.93 goals a match, 23% of them straight from
+  kick-off (about 40% before the fix). Team 0: one player stays nearest its goal and lofts 99% of
+  kicks, one hides in the corner by its own goal line, one scores 0.45 a match (44% from
+  kick-off). Team 1: one drifts forward and rarely kicks, one lofts 94% of kicks, one defends
+  and kicks the most (3.3 a match). Its best matches have more saves and lead changes than seed
+  12's, so the video uses seed 11 (`experiments/exp03_clips.sh`).

@@ -897,7 +897,7 @@ def commentate(header: dict, frames: list[dict], teams: tuple[str, str]) -> list
             a, b = now["score"]
             state = f"{a}-{b}, all square" if a == b else f"{clubs[a < b]} lead {max(a, b)}-{min(a, b)}"
             who = names[last].title() if last >= 0 else clubs[team]
-            text = f"{who} scores in his own net! {state}" if last >= 0 and last // 3 != team else (
+            text = f"{who} scores in the wrong net! {state}" if last >= 0 and last // 3 != team else (
                 f"Straight from kickoff! {state}" if direct else f"{who} scores! {state}")
             lines.append((before["time"], text))
             busy, restart, direct, last = t + reading_seconds(text) - 1.0, True, False, -1
